@@ -1,0 +1,227 @@
+"""
+EduAI Platform - Главный файл приложения.
+Образовательная платформа с AI для анализа успеваемости.
+"""
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from loguru import logger
+
+from config.settings import settings
+from database.connection import init_db
+
+# Базовая директория проекта
+BASE_DIR = Path(__file__).resolve().parent
+UPLOAD_DIR = BASE_DIR / "uploads"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Жизненный цикл приложения"""
+    # Startup
+    logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
+    
+    # Создание директорий для uploads
+    UPLOAD_DIR.mkdir(exist_ok=True)
+    (UPLOAD_DIR / "avatars").mkdir(exist_ok=True)
+    (UPLOAD_DIR / "documents").mkdir(exist_ok=True)
+    (UPLOAD_DIR / "posts").mkdir(exist_ok=True)
+    (UPLOAD_DIR / "chat").mkdir(exist_ok=True)
+    
+    # Инициализация базы данных
+    try:
+        await init_db()
+        logger.info("Database initialized successfully")
+    except Exception as e:
+        logger.error(f"Failed to initialize database: {e}")
+    
+    yield
+    
+    # Shutdown
+    logger.info("Shutting down application")
+    
+    # Закрытие AI сервиса
+    from services.ai_service import ai_service
+    await ai_service.close()
+
+
+# Создание приложения
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
+    description="Образовательная платформа с AI для анализа успеваемости студентов",
+    docs_url="/api/docs" if settings.DEBUG else None,
+    redoc_url="/api/redoc" if settings.DEBUG else None,
+    lifespan=lifespan,
+    redirect_slashes=False,  # Отключаем 307-редиректы для отсутствия слеша в конце
+)
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Статические файлы
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+
+# Импорт и подключение роутеров
+from routes import (
+    auth_router,
+    users_router,
+    faculties_router,
+    groups_router,
+    students_router,
+    teachers_router,
+    subjects_router,
+    topics_router,
+    grades_router,
+    notifications_router,
+    schedule_router,
+    ai_router,
+    quiz_router,
+    chat_router,
+    posts_router,
+    courses_router,
+    bonuses_router,
+    admin_router,
+    smart_learning_router,
+    attendance_router,
+    teacher_router,
+    report_router,
+)
+
+# API routes
+app.include_router(auth_router, prefix="/api/auth", tags=["Authentication"])
+app.include_router(users_router, prefix="/api/users", tags=["Users"])
+app.include_router(faculties_router, prefix="/api/faculties", tags=["Faculties"])
+app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
+app.include_router(students_router, prefix="/api/students", tags=["Students"])
+app.include_router(teachers_router, prefix="/api/teachers", tags=["Teachers"])
+app.include_router(subjects_router, prefix="/api/subjects", tags=["Subjects"])
+app.include_router(topics_router, prefix="/api/topics", tags=["Topics"])
+app.include_router(grades_router, prefix="/api/grades", tags=["Grades"])
+app.include_router(notifications_router, prefix="/api/notifications", tags=["Notifications"])
+app.include_router(schedule_router, prefix="/api/schedule", tags=["Schedule"])
+app.include_router(ai_router, prefix="/api/ai", tags=["AI"])
+app.include_router(quiz_router, prefix="/api/quiz", tags=["Quiz"])
+app.include_router(chat_router, prefix="/api/chat", tags=["Chat"])
+app.include_router(posts_router, prefix="/api/posts", tags=["Posts"])
+app.include_router(courses_router, prefix="/api/courses", tags=["Courses"])
+app.include_router(bonuses_router, prefix="/api/bonuses", tags=["Bonuses"])
+app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
+app.include_router(smart_learning_router, prefix="/api/smart", tags=["Smart Learning"])
+app.include_router(attendance_router, prefix="/api/attendance", tags=["Attendance"])
+app.include_router(teacher_router, prefix="/api/teacher", tags=["Teacher"])
+app.include_router(report_router, prefix="/api/reports", tags=["Reports"])
+
+
+# ═══════════════════════════════════════════
+# AUDIT LOGGING MIDDLEWARE
+# ═══════════════════════════════════════════
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request as StarletteRequest
+from starlette.responses import Response as StarletteResponse
+import time
+
+class AuditMiddleware(BaseHTTPMiddleware):
+    """Логирует все изменяющие запросы (POST/PUT/PATCH/DELETE) в AuditLog."""
+    MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
+    SKIP_PATHS = {"/api/auth/login", "/api/health", "/api/config/public", "/api/ai/chat"}
+
+    async def dispatch(self, request: StarletteRequest, call_next):
+        if request.method not in self.MUTATING:
+            return await call_next(request)
+        path = request.url.path
+        if any(path.startswith(s) for s in self.SKIP_PATHS):
+            return await call_next(request)
+
+        response: StarletteResponse = await call_next(request)
+
+        # Write audit log in background if user is authenticated
+        if response.status_code < 400:
+            try:
+                from database.connection import async_session_maker
+                from models.admin_models import AuditLog
+                import jwt
+                token = request.headers.get("authorization", "").replace("Bearer ", "")
+                if token:
+                    payload = jwt.decode(token, options={"verify_signature": False})
+                    user_id = payload.get("sub") or payload.get("user_id")
+                    if user_id:
+                        forwarded = request.headers.get("X-Forwarded-For")
+                        ip = forwarded.split(",")[0].strip() if forwarded else (
+                            request.client.host if request.client else "unknown"
+                        )
+                        async with async_session_maker() as session:
+                            log = AuditLog(
+                                user_id=int(user_id),
+                                action=f"{request.method} {path}",
+                                target_type=path.split("/")[2] if len(path.split("/")) > 2 else "api",
+                                details=f"Status {response.status_code}",
+                                ip_address=ip,
+                            )
+                            session.add(log)
+                            await session.commit()
+            except Exception:
+                pass  # audit should never break the request
+
+        return response
+
+app.add_middleware(AuditMiddleware)
+
+
+# Обработчик ошибок для отладки
+from fastapi import Request
+from fastapi.responses import JSONResponse
+import traceback
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """Глобальный обработчик ошибок"""
+    logger.error(f"Unhandled error: {exc}")
+    logger.error(traceback.format_exc())
+    if settings.DEBUG:
+        content = {"detail": str(exc), "type": type(exc).__name__}
+    else:
+        content = {"detail": "Внутренняя ошибка сервера"}
+    return JSONResponse(status_code=500, content=content)
+
+
+@app.get("/api/health")
+async def health_check():
+    """Проверка работоспособности API"""
+    return {
+        "status": "healthy",
+        "app": settings.APP_NAME,
+        "version": settings.APP_VERSION
+    }
+
+
+@app.get("/api/config/public")
+async def public_config():
+    """Публичная конфигурация для фронтенда"""
+    return {
+        "app_name": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "face_recognition_enabled": True,
+        "supported_login_methods": ["iin", "email", "phone", "face", "google"],
+        "supported_document_types": ["national_id", "passport", "drivers_license"]
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=settings.DEBUG,
+        workers=1 if settings.DEBUG else 4
+    )
