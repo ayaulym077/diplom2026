@@ -115,39 +115,47 @@ SMART LEARNING (только студент):
 8. УЧЕБНЫЙ ПЛАН — generateStudyPlan()
 9. БОНУСЫ — getBonusInfo()
 10. КВИЗЫ — getQuizStats()
-11. ПРОФИЛЬ — openUserProfile()`
+11. ПРОФИЛЬ — openUserProfile()
+12. СВОДКА ПРОФИЛЯ — getMyProfileSummary()
+13. КУРСЫ И ПРЕДМЕТЫ — getCoursesInfo(), getSubjectsInfo()
+14. ГРУППЫ И ФАКУЛЬТЕТЫ — getGroupsInfo(), getFacultiesInfo()
+15. ЧАТЫ И УВЕДОМЛЕНИЯ — getMessagesSummary(), getNotificationsInfo()
+16. ЛЕНТА — getPostsInfo()`
 
   if (isStudent) {
     tools += `
-12. СИМУЛЯТОР — runWhatIfSimulation()
-13. ПРЕДУПРЕЖДЕНИЯ — getWarnings()
-14. РЕКОМЕНДАЦИИ — getRecommendations()
-15. СТРИКИ — getStreakInfo()
-16. КОГНИТИВНОЕ СОСТОЯНИЕ — getCognitiveState()`
+СТУДЕНТ:
+• СИМУЛЯТОР — runWhatIfSimulation()
+• ПРЕДУПРЕЖДЕНИЯ — getWarnings()
+• РЕКОМЕНДАЦИИ — getRecommendations()
+• СТРИКИ — getStreakInfo()
+• КОГНИТИВНОЕ СОСТОЯНИЕ — getCognitiveState()`
   }
 
   if (isTeacher) {
     tools += `
-12. МОИ ГРУППЫ — getTeacherGroups()
-13. МОИ СТУДЕНТЫ — getTeacherStudents()
-14. МОИ ПРЕДМЕТЫ — getTeacherSubjects()
-15. ВЫСТАВИТЬ ОЦЕНКУ — putGrade()
-16. ОТМЕТИТЬ ПОСЕЩЕНИЕ — markAttendance()
-17. АНАЛИЗ ГРУППЫ — analyzeGroup()
-18. АНАЛИЗ МОИХ СТУДЕНТОВ — analyzeMyStudents()`
+ПРЕПОДАВАТЕЛЬ:
+• МОИ ГРУППЫ — getTeacherGroups()
+• МОИ СТУДЕНТЫ — getTeacherStudents()
+• МОИ ПРЕДМЕТЫ — getTeacherSubjects()
+• ВЫСТАВИТЬ ОЦЕНКУ — putGrade()
+• ОТМЕТИТЬ ПОСЕЩЕНИЕ — markAttendance()
+• АНАЛИЗ ГРУППЫ — analyzeGroup()
+• АНАЛИЗ МОИХ СТУДЕНТОВ — analyzeMyStudents()`
   }
 
   if (isAdmin) {
     tools += `
-12. СПИСОК ПОЛЬЗОВАТЕЛЕЙ — adminListUsers()
-13. СТАТИСТИКА ПЛАТФОРМЫ — adminDashboard()
-14. ЖАЛОБЫ — adminGetReports()
-15. НАСТРОЙКИ СИСТЕМЫ — adminGetSettings()
-16. БЕЗОПАСНОСТЬ — adminGetSecurity()
-17. СОЗДАТЬ ГРУППУ — adminCreateGroup()
-18. СОЗДАТЬ ФАКУЛЬТЕТ — adminCreateFaculty()
-19. НАЧИСЛИТЬ БАЛЛЫ — adminAwardPoints()
-20. СОЗДАТЬ БОНУС — adminCreateBonus()`
+АДМИНИСТРАТОР:
+• СПИСОК ПОЛЬЗОВАТЕЛЕЙ — adminListUsers()
+• СТАТИСТИКА ПЛАТФОРМЫ — adminDashboard()
+• ЖАЛОБЫ — adminGetReports()
+• НАСТРОЙКИ СИСТЕМЫ — adminGetSettings()
+• БЕЗОПАСНОСТЬ — adminGetSecurity()
+• СОЗДАТЬ ГРУППУ — adminCreateGroup()
+• СОЗДАТЬ ФАКУЛЬТЕТ — adminCreateFaculty()
+• НАЧИСЛИТЬ БАЛЛЫ — adminAwardPoints()
+• СОЗДАТЬ БОНУС — adminCreateBonus()`
   }
 
   let examples = `
@@ -157,7 +165,11 @@ SMART LEARNING (только студент):
 "Какие у меня оценки?" → getStudentGrades()
 "Какие пары сегодня?" → getSchedule({day_of_week: "today"})
 "Покажи посещаемость" → getAttendance()
-"Создай план по Python на 4 недели" → generateStudyPlan({goals: "Изучить Python", duration_weeks: 4})`
+"Создай план по Python на 4 недели" → generateStudyPlan({goals: "Изучить Python", duration_weeks: 4})
+"Что у меня в профиле?" → getMyProfileSummary()
+"Покажи мои сообщения" → getMessagesSummary()
+"Какие есть курсы?" → getCoursesInfo()
+"Открой страницу сообщений" → navigate({path: "/social/chat"})`
 
   if (isStudent) {
     examples += `
@@ -195,7 +207,7 @@ SMART LEARNING (только студент):
 
 ══ ЯЗЫК ══
 Определяй язык пользователя и отвечай ТОЛЬКО на том же языке.
-Поддерживаемые: Русский, Қазақша, English, TГјrkГ§e.
+Поддерживаемые: Русский, Қазақша, English, Türkçe.
 НИКОГДА не смешивай языки.
 
 ══ ХАРАКТЕР ══
@@ -216,6 +228,7 @@ ${tools}
 - Если "план" → generateStudyPlan()
 - Если "напиши/отправь сообщение" → sendMessage()
 - Если "опубликуй/запости" → createPost()
+- Если пользователь просит "что есть в системе", "дай информацию", "покажи мои данные" → выбери подходящий get...Info tool, затем кратко объясни результат
 - Ты ВСЕГДА слушаешь
 
 ══ ПРИМЕРЫ ══
@@ -276,6 +289,14 @@ function buildTools(role: string) {
     },
     { name: 'getBonusInfo', description: 'Бонусы.', parameters: { type: 'OBJECT', properties: {} } },
     { name: 'getQuizStats', description: 'Статистика квизов.', parameters: { type: 'OBJECT', properties: {} } },
+    { name: 'getMyProfileSummary', description: 'Сводка текущего пользователя: профиль, группа, баллы, предметы и портфолио.', parameters: { type: 'OBJECT', properties: {} } },
+    { name: 'getCoursesInfo', description: 'Курсы текущего пользователя или доступные курсы платформы.', parameters: { type: 'OBJECT', properties: {} } },
+    { name: 'getSubjectsInfo', description: 'Список предметов и дисциплин.', parameters: { type: 'OBJECT', properties: { search: { type: 'STRING' } } } },
+    { name: 'getGroupsInfo', description: 'Информация об учебных группах.', parameters: { type: 'OBJECT', properties: { search: { type: 'STRING' } } } },
+    { name: 'getFacultiesInfo', description: 'Информация о факультетах, кафедрах и специальностях.', parameters: { type: 'OBJECT', properties: {} } },
+    { name: 'getMessagesSummary', description: 'Список чатов, последние сообщения и количество непрочитанных.', parameters: { type: 'OBJECT', properties: {} } },
+    { name: 'getNotificationsInfo', description: 'Уведомления пользователя и количество непрочитанных.', parameters: { type: 'OBJECT', properties: {} } },
+    { name: 'getPostsInfo', description: 'Последние публикации и новости ленты.', parameters: { type: 'OBJECT', properties: {} } },
   ]
 
   // Student-only
@@ -341,12 +362,12 @@ function normalizeVoiceLanguage(language?: string): Language {
 }
 
 const STATE_LABELS: Record<ConnectionState, Record<Language, string>> = {
-  disconnected: { ru: 'Не подключено', kk: 'Қосылмаған', en: 'Disconnected', tr: 'BaДџlД± deДџil' },
-  connecting:   { ru: 'Подключение...', kk: 'Қосылуда...', en: 'Connecting...', tr: 'BaДџlanД±yor...' },
-  ready:        { ru: 'Готова', kk: 'Дайын', en: 'Ready', tr: 'HazД±r' },
+  disconnected: { ru: 'Не подключено', kk: 'Қосылмаған', en: 'Disconnected', tr: 'Bağlı değil' },
+  connecting:   { ru: 'Подключение...', kk: 'Қосылуда...', en: 'Connecting...', tr: 'Bağlanıyor...' },
+  ready:        { ru: 'Готова', kk: 'Дайын', en: 'Ready', tr: 'Hazır' },
   listening:    { ru: 'Слушаю вас...', kk: 'Тыңдап жатырмын...', en: 'Listening...', tr: 'Dinliyorum...' },
-  thinking:     { ru: 'Думаю...', kk: 'Ойланып жатырмын...', en: 'Thinking...', tr: 'DГјЕџГјnГјyorum...' },
-  speaking:     { ru: 'ARIA говорит', kk: 'ARIA айтып жатыр', en: 'ARIA speaking', tr: 'ARIA konuЕџuyor' },
+  thinking:     { ru: 'Думаю...', kk: 'Ойланып жатырмын...', en: 'Thinking...', tr: 'Düşünüyorum...' },
+  speaking:     { ru: 'ARIA говорит', kk: 'ARIA айтып жатыр', en: 'ARIA speaking', tr: 'ARIA konuşuyor' },
   error:        { ru: 'Ошибка', kk: 'Қате', en: 'Error', tr: 'Hata' },
 }
 
@@ -360,10 +381,10 @@ const STATE_DOT: Record<ConnectionState, string> = {
 const QUICK_CHIPS: { label: Record<Language, string>; path: string }[] = [
   { label: { ru: 'Расписание', kk: 'Кесте', en: 'Schedule', tr: 'Program' }, path: '/education/schedule' },
   { label: { ru: 'Оценки', kk: 'Бағалар', en: 'Grades', tr: 'Notlar' }, path: '/education/grades' },
-  { label: { ru: 'AI Чат', kk: 'ЖИ Чат', en: 'AI Chat', tr: 'YZ Sohbet' }, path: '/ai/chat' },
+  { label: { ru: 'AI Чат', kk: 'ЖИ Чат', en: 'AI Chat', tr: 'AI Sohbet' }, path: '/ai/chat' },
   { label: { ru: 'Сообщения', kk: 'Хабарлар', en: 'Chat', tr: 'Mesaj' }, path: '/social/chat' },
   { label: { ru: 'Курсы', kk: 'Курстар', en: 'Courses', tr: 'Kurslar' }, path: '/education/courses' },
-  { label: { ru: 'Достижения', kk: 'Жетістіктер', en: 'Achievements', tr: 'BaЕџarД±lar' }, path: '/achievements' },
+  { label: { ru: 'Достижения', kk: 'Жетістіктер', en: 'Achievements', tr: 'Başarılar' }, path: '/achievements' },
 ]
 
 // ─────────────────────────── SCHEDULE / GRADE HELPERS ───────────────────────────
@@ -397,6 +418,40 @@ function formatScheduleList(items: ScheduleEntry[]): string {
     const teacher = s.teacher ? `${s.teacher.first_name ?? ''} ${s.teacher.last_name ?? ''}`.trim() : ''
     return `${time}-${end}: ${subj}, ауд. ${room}${teacher ? `, ${teacher}` : ''}`
   }).join('; ')
+}
+
+function compactForVoice(data: unknown, maxLength = 2600): string {
+  const text = typeof data === 'string' ? data : JSON.stringify(data)
+  if (!text) return 'Данных нет.'
+  return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text
+}
+
+function extractItems(data: unknown): unknown[] {
+  if (Array.isArray(data)) return data
+  if (data && typeof data === 'object') {
+    const record = data as Record<string, unknown>
+    if (Array.isArray(record.items)) return record.items
+    if (Array.isArray(record.results)) return record.results
+    if (Array.isArray(record.data)) return record.data
+  }
+  return []
+}
+
+function pickName(item: unknown): string {
+  if (!item || typeof item !== 'object') return ''
+  const record = item as Record<string, unknown>
+  const direct = record.name || record.title || record.subject_name || record.code
+  if (typeof direct === 'string') return direct
+  const first = typeof record.first_name === 'string' ? record.first_name : ''
+  const last = typeof record.last_name === 'string' ? record.last_name : ''
+  return `${first} ${last}`.trim()
+}
+
+function summarizeList(label: string, data: unknown, limit = 8): string {
+  const items = extractItems(data)
+  if (!items.length) return `${label}: данных нет.`
+  const names = items.map(pickName).filter(Boolean).slice(0, limit)
+  return `${label}: ${items.length}. ${names.length ? names.join('; ') : compactForVoice(items.slice(0, limit), 1400)}`
 }
 
 // ─────────────────────────── WAVEFORM ───────────────────────────
@@ -569,6 +624,72 @@ export default function VoiceAssistant() {
             const data = await api.get('/quiz/stats/my')
             return typeof data === 'string' ? data : JSON.stringify(data)
           } catch (e) { return `Статистика квизов недоступна: ${e}` }
+        }
+        case 'getMyProfileSummary': {
+          try {
+            const data = await api.get('/users/me/dashboard')
+            return compactForVoice(data)
+          } catch (e) { return `Профиль недоступен: ${e}` }
+        }
+        case 'getCoursesInfo': {
+          try {
+            const data = await api.get('/courses/')
+            return summarizeList('Курсы', data)
+          } catch (e) { return `Курсы недоступны: ${e}` }
+        }
+        case 'getSubjectsInfo': {
+          try {
+            const params: Record<string, unknown> = {}
+            if (args.search) params.search = args.search as string
+            const data = await api.get('/subjects/', params)
+            return summarizeList('Предметы', data)
+          } catch (e) { return `Предметы недоступны: ${e}` }
+        }
+        case 'getGroupsInfo': {
+          try {
+            const params: Record<string, unknown> = {}
+            if (args.search) params.search = args.search as string
+            const data = await api.get('/groups/', params)
+            return summarizeList('Группы', data)
+          } catch (e) { return `Группы недоступны: ${e}` }
+        }
+        case 'getFacultiesInfo': {
+          try {
+            const data = await api.get('/faculties/')
+            return summarizeList('Факультеты', data)
+          } catch (e) { return `Факультеты недоступны: ${e}` }
+        }
+        case 'getMessagesSummary': {
+          try {
+            let data: unknown
+            try {
+              data = await api.get('/chat/enhanced')
+            } catch {
+              data = await api.get('/chat/')
+            }
+            const chats = extractItems(data) as Array<Record<string, unknown>>
+            const unread = chats.reduce((sum, chat) => sum + Number(chat.unread_count || 0), 0)
+            const last = chats.slice(0, 5).map((chat) => {
+              const name = pickName(chat) || 'Чат'
+              const lastMessage = chat.last_message && typeof chat.last_message === 'object'
+                ? String((chat.last_message as Record<string, unknown>).content || '')
+                : ''
+              return `${name}${lastMessage ? `: ${lastMessage}` : ''}`
+            }).join('; ')
+            return `Чаты: ${chats.length}. Непрочитано: ${unread}. ${last || 'Последних сообщений нет.'}`
+          } catch (e) { return `Сообщения недоступны: ${e}` }
+        }
+        case 'getNotificationsInfo': {
+          try {
+            const data = await api.get('/notifications/')
+            return compactForVoice(data)
+          } catch (e) { return `Уведомления недоступны: ${e}` }
+        }
+        case 'getPostsInfo': {
+          try {
+            const data = await api.get('/posts/')
+            return summarizeList('Публикации', data)
+          } catch (e) { return `Публикации недоступны: ${e}` }
         }
 
         // ─── STUDENT-ONLY ───
@@ -858,9 +979,9 @@ export default function VoiceAssistant() {
   // Status label
   const statusLabel =
     needsFirstClick && isConnected
-      ? (lang === 'ru' ? 'Нажмите для начала' : lang === 'kk' ? 'Бастау үшін басыңыз' : lang === 'tr' ? 'BaЕџlamak iГ§in tД±kla' : 'Tap to start')
+      ? (lang === 'ru' ? 'Нажмите для начала' : lang === 'kk' ? 'Бастау үшін басыңыз' : lang === 'tr' ? 'Başlamak için tıkla' : 'Tap to start')
     : isMuted
-      ? (lang === 'ru' ? 'Микрофон выключен' : lang === 'kk' ? 'Микрофон өшірулі' : lang === 'tr' ? 'Mikrofon kapalД±' : 'Microphone off')
+      ? (lang === 'ru' ? 'Микрофон выключен' : lang === 'kk' ? 'Микрофон өшірулі' : lang === 'tr' ? 'Mikrofon kapalı' : 'Microphone off')
     : STATE_LABELS[connectionState][lang]
 
   return (
@@ -962,11 +1083,11 @@ export default function VoiceAssistant() {
                     {needsFirstClick && isConnected
                       ? (lang === 'ru' ? 'Нажмите начать'
                          : lang === 'kk' ? 'Бастау үшін басыңыз'
-                         : lang === 'tr' ? 'BaЕџlamak iГ§in tД±kla'
+                         : lang === 'tr' ? 'Başlamak için tıkla'
                          : 'Tap to start')
                       : lang === 'ru' ? 'Готов слушать'
                        : lang === 'kk' ? 'Тыңдауға дайын'
-                       : lang === 'tr' ? 'Dinlemeye hazД±r'
+                       : lang === 'tr' ? 'Dinlemeye hazır'
                        : 'Ready to listen'}
                   </p>
                 </div>

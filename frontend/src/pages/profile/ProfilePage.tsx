@@ -6,6 +6,8 @@ import { Card, Input } from '@/components/ui'
 import { toast } from 'react-hot-toast'
 import api from '@/services/api'
 import { localizeRuntimeText } from '@/runtimeLocalization'
+import { buildProfileShowcase } from '@/utils/profileShowcase'
+import { ProfileAvatarImage, ProfileBannerImage } from '@/components/profile/ProfileVisuals'
 import {
   CameraIcon,
   PencilIcon,
@@ -36,6 +38,8 @@ import {
   ClipboardDocumentListIcon,
   BuildingLibraryIcon,
   SignalIcon,
+  MapPinIcon,
+  EnvelopeIcon,
 } from '@heroicons/react/24/outline'
 import { CheckBadgeIcon as CheckBadgeSolid } from '@heroicons/react/24/solid'
 import { FingerPrintIcon } from '@heroicons/react/24/outline'
@@ -107,12 +111,6 @@ interface ProfileDashboard {
   curated_groups?: Array<{ id: number; name: string; student_count: number }>
   curated_student_count?: number
 }
-
-// ============ INITIAL DATA ============
-const INITIAL_PROJECTS: Project[] = []
-const INITIAL_CERTS: Certification[] = []
-const INITIAL_SKILLS: Skill[] = []
-const INITIAL_EXPERIENCE: Experience[] = []
 
 function getRoleName(role?: string) {
   const roles: Record<string, string> = {
@@ -395,7 +393,7 @@ function AdminProfileView() {
   const [loading, setLoading] = useState(true)
 
   const fullName = user ? `${user.first_name} ${user.last_name}` : '—'
-  const initials = user ? `${user.first_name?.[0] || ''}${user.last_name?.[0] || ''}` : '?'
+
 
   useEffect(() => {
     const load = async () => {
@@ -434,7 +432,7 @@ function AdminProfileView() {
             <div className="w-32 h-32 rounded-2xl border-4 border-white dark:border-dark-100 bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-md overflow-hidden">
               {user?.avatar_url
                 ? <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
-                : <span className="text-4xl font-bold text-white">{initials}</span>}
+                : <span className="text-4xl font-bold text-white">{`${user?.first_name?.[0] || ''}${user?.last_name?.[0] || ''}` || '?'}</span>}
             </div>
             <div className="absolute -bottom-1 -right-1 w-10 h-10 bg-green-500 rounded-full flex items-center justify-center shadow-sm border-2 border-white dark:border-dark-100">
               <ShieldCheckIcon className="w-5 h-5 text-white" />
@@ -658,15 +656,31 @@ export default function ProfilePage() {
 function StudentTeacherProfile() {
   const { user, updateUser } = useAuthStore()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const bannerInputRef = useRef<HTMLInputElement>(null)
   const docInputRef = useRef<HTMLInputElement>(null)
+
+  const handleBannerChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await api.upload<{ banner_url: string }>('/auth/me/banner', fd)
+      updateUser({ banner_url: res.banner_url })
+      toast.success('Шапка профиля обновлена')
+    } catch {
+      toast.error('Не удалось загрузить шапку профиля')
+    }
+  }
+  const initialShowcase = buildProfileShowcase(user)
   const [isEditingBio, setIsEditingBio] = useState(false)
-  const [bio, setBio] = useState('Профиль пользователя EduAI. Здесь можно добавить описание, проекты, навыки и документы.')
+  const [bio, setBio] = useState(initialShowcase.bio)
   const [bioEdit, setBioEdit] = useState(bio)
-  const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS)
-  const [certs, setCerts] = useState<Certification[]>(INITIAL_CERTS)
-  const [skills, setSkills] = useState<Skill[]>(INITIAL_SKILLS)
-  const [experiences, setExperiences] = useState<Experience[]>(INITIAL_EXPERIENCE)
-  const [documents, setDocuments] = useState<{ name: string; type: string; url: string }[]>([])
+  const [projects, setProjects] = useState<Project[]>(initialShowcase.projects)
+  const [certs, setCerts] = useState<Certification[]>(initialShowcase.certs)
+  const [skills, setSkills] = useState<Skill[]>(initialShowcase.skills)
+  const [experiences, setExperiences] = useState<Experience[]>(initialShowcase.experiences)
+  const [documents, setDocuments] = useState<{ name: string; type: string; url: string }[]>(initialShowcase.documents)
   const [profileDashboard, setProfileDashboard] = useState<ProfileDashboard | null>(null)
 
   // Modals
@@ -690,6 +704,17 @@ function StudentTeacherProfile() {
   const initials = user ? `${user.first_name?.[0] || ''}${user.last_name?.[0] || ''}` : '?'
 
   useEffect(() => {
+    const nextShowcase = buildProfileShowcase(user)
+    setBio(nextShowcase.bio)
+    setBioEdit(nextShowcase.bio)
+    setProjects(nextShowcase.projects)
+    setCerts(nextShowcase.certs)
+    setSkills(nextShowcase.skills)
+    setExperiences(nextShowcase.experiences)
+    setDocuments(nextShowcase.documents)
+  }, [user?.id])
+
+  useEffect(() => {
     api.get<ProfileDashboard>('/users/me/dashboard')
       .then(setProfileDashboard)
       .catch(() => setProfileDashboard(null))
@@ -706,6 +731,26 @@ function StudentTeacherProfile() {
       toast.success('Аватар обновлён')
     } catch {
       toast.error('Не удалось загрузить аватар')
+    }
+  }
+
+  const handleAvatarDelete = async () => {
+    try {
+      await api.delete('/auth/me/avatar')
+      updateUser({ avatar_url: null })
+      toast.success('Аватар удален')
+    } catch {
+      toast.error('Не удалось удалить аватар')
+    }
+  }
+
+  const handleBannerDelete = async () => {
+    try {
+      await api.delete('/auth/me/banner')
+      updateUser({ banner_url: null })
+      toast.success('Шапка профиля удалена')
+    } catch {
+      toast.error('Не удалось удалить шапку профиля')
     }
   }
 
@@ -779,7 +824,7 @@ function StudentTeacherProfile() {
       fullName,
       roleName: getRoleName(user?.role) || 'Пользователь',
       email: user?.email,
-      avatarUrl: user?.avatar_url,
+      avatarUrl: user?.avatar_url ?? undefined,
       bio,
       projects,
       certs,
@@ -811,6 +856,27 @@ function StudentTeacherProfile() {
   const creditsValue = studentProfile?.total_credits != null ? String(studentProfile.total_credits) : '—'
   const groupValue = profileDashboard?.group?.name ?? '—'
   const pointsValue = profileDashboard?.points?.total_points?.toLocaleString('ru-RU') ?? '0'
+  const profileRows = studentProfile
+    ? [
+        { label: 'Роль', value: getRoleName(user?.role) || 'Пользователь' },
+        { label: 'Группа', value: groupValue },
+        { label: 'Курс', value: studentProfile.current_course ? `${studentProfile.current_course}` : '—' },
+        { label: 'GPA', value: gpaValue },
+        { label: 'Кредиты', value: creditsValue },
+        { label: 'Бонусы', value: pointsValue },
+        { label: 'Формат обучения', value: studentProfile.education_type || '—' },
+        { label: 'Email', value: user?.email || '—' },
+      ]
+    : [
+        { label: 'Роль', value: getRoleName(user?.role) || 'Пользователь' },
+        { label: 'Должность', value: teacherProfile?.position || '—' },
+        { label: 'Степень', value: teacherProfile?.academic_degree || '—' },
+        { label: 'Кабинет', value: teacherProfile?.office || '—' },
+        { label: 'Предметы', value: String(profileDashboard?.my_subjects?.length ?? 0) },
+        { label: 'Группы', value: String(profileDashboard?.curated_groups?.length ?? 0) },
+        { label: 'Студенты', value: String(profileDashboard?.curated_student_count ?? 0) },
+        { label: 'Email', value: user?.email || '—' },
+      ]
   const profileStats = studentProfile
     ? [
         { label: 'GPA', value: gpaValue, sub: 'Из журнала оценок', color: 'from-blue-400 to-blue-600' },
@@ -830,68 +896,158 @@ function StudentTeacherProfile() {
 
       {/* ===== PROFILE HEADER ===== */}
       <Card className="relative overflow-visible">
-        {/* Cover banner */}
-        <div className="h-40 bg-gradient-to-r from-primary-500 via-secondary-500 to-accent-500 rounded-xl -mx-5 -mt-5 mb-0 redesign:from-slate-800 redesign:via-slate-700 redesign:to-slate-900" />
-
-        <div className="px-1 -mt-16 flex items-end justify-between">
-          <div className="relative">
-            <input ref={fileInputRef} type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
-            <div className="w-32 h-32 rounded-2xl border-4 border-white dark:border-dark-100 bg-gradient-to-br from-primary-400 to-secondary-500 flex items-center justify-center shadow-md overflow-hidden redesign:border-4 redesign:border-white redesign:dark:border-black redesign:shadow-lg">
-              {user?.avatar_url
-                ? <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
-                : <span className="text-4xl font-bold text-white">{initials}</span>}
-            </div>
-            <button onClick={() => fileInputRef.current?.click()}
-              className="absolute -bottom-1 -right-1 w-10 h-10 bg-primary-500 hover:bg-primary-600 text-white rounded-full flex items-center justify-center shadow-sm transition-colors">
-              <CameraIcon className="w-5 h-5" />
+        <div className="relative h-52 rounded-xl -mx-5 -mt-5 overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200/70 dark:border-white/10 group">
+          <input ref={bannerInputRef} type="file" accept="image/*" onChange={handleBannerChange} className="hidden" />
+          <ProfileBannerImage src={user?.banner_url} alt="Cover" className="absolute inset-0 h-full w-full object-cover" />
+          <div className="absolute right-4 top-4 z-20 flex flex-wrap justify-end gap-2">
+            <button onClick={() => bannerInputRef.current?.click()} className="bg-black/55 hover:bg-black/70 text-white px-4 py-2 rounded-xl backdrop-blur-md flex items-center gap-2 transition-all">
+              <CameraIcon className="w-5 h-5" /> Изменить шапку
             </button>
+            {user?.banner_url && (
+              <button onClick={handleBannerDelete} className="bg-white/85 hover:bg-white text-slate-900 px-4 py-2 rounded-xl backdrop-blur-md flex items-center gap-2 transition-all">
+                <TrashIcon className="w-4 h-4" /> Удалить
+              </button>
+            )}
           </div>
-
-          <div className="mb-1 flex items-center justify-end gap-2 flex-wrap">
-            <button onClick={generateCV}
-              className="flex items-center gap-1.5 text-sm px-4 py-2 bg-primary-500 hover:bg-primary-600 text-white shadow-sm rounded-xl transition-colors redesign:bg-slate-900 redesign:hover:bg-slate-800 redesign:dark:bg-white redesign:dark:text-slate-900 redesign:dark:hover:bg-slate-100">
-              <DocumentTextIcon className="w-4 h-4" /> Сгенерировать CV
-            </button>
-            <button onClick={() => setIsEditingBio(true)}
-              className="flex items-center gap-1.5 text-sm px-4 py-2 bg-white dark:backdrop-blur-md border border-black dark:border-gray-700 shadow-sm rounded-xl hover:bg-white dark:hover:bg-dark-200 transition-colors dark:text-white redesign:border-slate-200 redesign:dark:border-white/10 redesign:shadow-sm redesign:hover:bg-slate-50 redesign:dark:hover:bg-white/5">
-              <PencilIcon className="w-4 h-4" /> Редактировать профиль
+          <div className="hidden">
+            <button onClick={() => bannerInputRef.current?.click()} className="pointer-events-auto bg-black/55 hover:bg-black/70 text-white px-4 py-2 rounded-xl backdrop-blur-md flex items-center gap-2 transition-all">
+              <CameraIcon className="w-5 h-5" /> Изменить шапку
             </button>
           </div>
         </div>
 
-        <div className="mt-3 space-y-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl font-bold text-black dark:text-white">{fullName}</h1>
-            <CheckBadgeSolid className="w-5 h-5 text-primary-500" title="Верифицированный пользователь" />
-          </div>
-          <p className="text-sm text-black dark:text-gray-400 font-medium">{getRoleName(user?.role)} · {getUniversityName()}</p>
-          <p className="text-sm text-gray-500">Түркістан, Қазақстан · {user?.email}</p>
-        </div>
-
-        {/* Bio */}
-        <div className="mt-4">
-          {isEditingBio ? (
-            <div className="space-y-2">
-              <textarea value={bioEdit} onChange={(e) => setBioEdit(e.target.value)} rows={3}
-                className="w-full p-3 text-sm border border-black dark:border-gray-700 bg-white dark:bg-dark-200 rounded-xl text-black dark:text-white resize-none focus:outline-none focus:ring-2 focus:ring-primary-500" />
-              <div className="flex gap-2">
-                <button onClick={() => { setBio(bioEdit); setIsEditingBio(false); toast.success('Сохранено') }} className="px-4 py-1.5 bg-primary-500 hover:bg-primary-600 text-white text-sm rounded-lg transition-colors">Сохранить</button>
-                <button onClick={() => { setBioEdit(bio); setIsEditingBio(false) }} className="px-4 py-1.5 border border-black dark:border-gray-700 text-sm rounded-lg hover:bg-white dark:hover:bg-dark-200 text-black dark:text-gray-400 transition-colors">Отмена</button>
+        <div className="relative z-10 -mt-14 px-1 pb-1">
+          <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start">
+            <div className="w-full max-w-sm lg:max-w-none">
+              <div className="rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-dark-100 p-3 shadow-lg">
+                <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-gradient-to-br from-primary-400 to-secondary-500 group">
+                  <input ref={fileInputRef} type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
+                  <ProfileAvatarImage src={user?.avatar_url} alt={`Avatar ${initials}`} className="h-full w-full object-cover" />
+                  <button onClick={() => fileInputRef.current?.click()}
+                    className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white opacity-0 shadow-sm backdrop-blur-md transition-all hover:bg-black/65 group-hover:opacity-100">
+                    <CameraIcon className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="pt-4">
+                  <div className="flex items-start gap-2" data-no-localize="true">
+                    <h1 className="min-w-0 flex-1 text-xl font-black leading-tight text-black dark:text-white">{fullName}</h1>
+                    <CheckBadgeSolid className="mt-0.5 h-5 w-5 flex-shrink-0 text-emerald-500" />
+                  </div>
+                  <p className="mt-1 text-sm font-semibold text-primary-600 dark:text-primary-300">{getRoleName(user?.role)}</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-2 rounded-xl bg-primary-500 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-600">
+                      <CameraIcon className="w-4 h-4" /> Изменить фото
+                    </button>
+                    {user?.avatar_url && (
+                      <button onClick={handleAvatarDelete} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.12]">
+                        <TrashIcon className="w-4 h-4" /> Удалить
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
-          ) : (
-            <div className="group flex items-start gap-2">
-              <p className="text-sm text-black dark:text-gray-300 flex-1 leading-relaxed">{bio}</p>
-              <button onClick={() => setIsEditingBio(true)} className="opacity-0 group-hover:opacity-100 p-1 hover:bg-white dark:hover:bg-dark-200 rounded-lg transition-all flex-shrink-0">
-                <PencilIcon className="w-4 h-4 text-gray-400" />
-              </button>
+
+            <div className="space-y-5 pt-1 lg:pt-14">
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_220px] xl:items-start">
+                <div className="min-w-0 space-y-4">
+                  <div className="space-y-3">
+                    <p className="flex items-center gap-2 text-base font-bold text-gray-800 dark:text-gray-100">
+                      <AcademicCapIcon className="w-5 h-5 text-primary-500" /> {getUniversityName()}
+                    </p>
+                    <div className="grid gap-3 text-sm sm:grid-cols-2">
+                      {profileRows.map((item) => (
+                        <div key={item.label} className="border-b border-slate-200/80 pb-2 last:border-b-0 dark:border-white/10">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">{item.label}</p>
+                          <p className="mt-1 text-base font-medium text-slate-900 dark:text-white" data-no-localize="true">{item.value}</p>
+                        </div>
+                      ))}
+                      <div className="border-b border-slate-200/80 pb-2 dark:border-white/10">
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Локация</p>
+                        <p className="mt-1 text-base font-medium text-slate-900 dark:text-white" data-no-localize="true">Туркестан, Казахстан</p>
+                      </div>
+                    </div>
+                    <div className="hidden">
+                      <span className="inline-flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                        <UserGroupIcon className="h-5 w-5 flex-shrink-0 text-primary-500" />
+                        <span className="truncate">{getRoleName(user?.role) || 'Пользователь'}</span>
+                      </span>
+                      {studentProfile && groupValue !== '—' && (
+                        <span className="inline-flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]" data-no-localize="true">
+                          <BuildingLibraryIcon className="h-5 w-5 flex-shrink-0 text-primary-500" />
+                          <span className="truncate">{groupValue}</span>
+                        </span>
+                      )}
+                      {studentProfile?.current_course && (
+                        <span className="inline-flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                          <StarIcon className="h-5 w-5 flex-shrink-0 text-primary-500" />
+                          <span className="truncate">{studentProfile.current_course} курс</span>
+                        </span>
+                      )}
+                      {typeof studentProfile?.gpa === 'number' && (
+                        <span className="inline-flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]" data-no-localize="true">
+                          <StarIcon className="h-5 w-5 flex-shrink-0 text-primary-500" />
+                          <span className="truncate">GPA {gpaValue}</span>
+                        </span>
+                      )}
+                      {teacherProfile?.position && (
+                        <span className="inline-flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                          <BriefcaseIcon className="h-5 w-5 flex-shrink-0 text-primary-500" />
+                          <span className="truncate">{teacherProfile.position}</span>
+                        </span>
+                      )}
+                      <span className="inline-flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]" data-no-localize="true">
+                        <MapPinIcon className="h-5 w-5 flex-shrink-0 text-primary-500" />
+                        <span className="truncate">Туркестан, Казахстан</span>
+                      </span>
+                      {user?.email && (
+                        <span className="inline-flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]" data-no-localize="true">
+                          <EnvelopeIcon className="h-5 w-5 flex-shrink-0 text-primary-500" />
+                          <span className="truncate">{user.email}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3 xl:items-stretch">
+                  <button onClick={generateCV}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-primary-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-600 redesign:bg-slate-900 redesign:hover:bg-slate-800 redesign:dark:bg-white redesign:dark:text-slate-900 redesign:dark:hover:bg-slate-100">
+                    <DocumentTextIcon className="w-4 h-4" /> Сгенерировать CV
+                  </button>
+                  <button onClick={() => setIsEditingBio(true)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.12] redesign:border-slate-200 redesign:shadow-sm redesign:hover:bg-slate-50 redesign:dark:border-white/10 redesign:dark:hover:bg-white/5">
+                    <PencilIcon className="w-4 h-4" /> Редактировать профиль
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
+                {isEditingBio ? (
+                  <div className="space-y-3">
+                    <textarea value={bioEdit} onChange={(e) => setBioEdit(e.target.value)} rows={4}
+                      className="w-full resize-none rounded-xl border border-black bg-white p-3 text-sm text-black focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-gray-700 dark:bg-dark-200 dark:text-white" />
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={() => { setBio(bioEdit); setIsEditingBio(false); toast.success('Сохранено') }} className="rounded-xl bg-primary-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-600">Сохранить</button>
+                      <button onClick={() => { setBioEdit(bio); setIsEditingBio(false) }} className="rounded-xl border border-black px-4 py-2 text-sm text-black transition-colors hover:bg-white dark:border-gray-700 dark:text-gray-300 dark:hover:bg-dark-200">Отмена</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="group flex items-start gap-2">
+                    <p className="flex-1 text-sm leading-relaxed text-black dark:text-gray-300" data-no-localize="true">{bio}</p>
+                    <button onClick={() => setIsEditingBio(true)} className="flex-shrink-0 rounded-lg p-1 opacity-0 transition-all hover:bg-white group-hover:opacity-100 dark:hover:bg-dark-200">
+                      <PencilIcon className="w-4 h-4 text-gray-400" />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-          )}
+          </div>
         </div>
       </Card>
 
       {/* ===== STATS ===== */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="hidden">
         {profileStats.map((s, i) => (
           <motion.div key={s.label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }}>
             <Card padding="sm" className="text-center h-full">

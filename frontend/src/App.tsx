@@ -77,6 +77,7 @@ import AdminDatabasePage from '@/pages/admin/AdminDatabasePage'
 import AdminSubjectsPage from '@/pages/admin/AdminSubjectsPage'
 
 import RotatingStarsBackground from '@/components/ui/RotatingStarsBackground'
+import ClientActivityTracker from '@/components/analytics/ClientActivityTracker'
 
 // Protected Route Component
 function ProtectedRoute({ children, roles }: { children: React.ReactNode, roles?: string[] }) {
@@ -108,6 +109,7 @@ export default function App() {
   return (
     <>
       <RotatingStarsBackground />
+      <ClientActivityTracker />
       <Routes>
         {/* Auth Routes */}
         <Route path="/auth" element={

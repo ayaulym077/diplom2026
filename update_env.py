@@ -1,13 +1,18 @@
-"""Update .env to use new OpenRouter key + GLM 4.5 Air"""
+"""Update .env to use an OpenRouter key from the environment + GLM 4.5 Air."""
+import os
 import pathlib, re
 
 env_path = pathlib.Path(r'c:/Users/shadow/Desktop/MKTU/python/ayadiplom/backend/.env')
 text = env_path.read_text(encoding='utf-8', errors='replace')
 
-# Replace old key with new one
+openrouter_key = os.environ.get('OPENROUTER_API_KEY_1')
+if not openrouter_key:
+    raise RuntimeError('Set OPENROUTER_API_KEY_1 before running this script')
+
+# Replace old key with the value from the environment.
 text = re.sub(
     r'OPENROUTER_API_KEY_1=.*',
-    'OPENROUTER_API_KEY_1=ur key',
+    f'OPENROUTER_API_KEY_1={openrouter_key}',
     text
 )
 

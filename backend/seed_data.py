@@ -18,7 +18,14 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='repla
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.chdir(Path(__file__).resolve().parent)
 
+import bcrypt as _bcrypt
 from passlib.context import CryptContext
+
+if not hasattr(_bcrypt, "__about__"):
+    class _BcryptAbout:
+        __version__ = getattr(_bcrypt, "__version__", "unknown")
+
+    _bcrypt.__about__ = _BcryptAbout()
 
 pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

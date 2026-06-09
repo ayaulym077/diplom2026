@@ -1,7 +1,7 @@
 """
 API маршруты: посты, чаты, пользователи, курсы, бонусы, расписание, админ.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,13 +25,22 @@ from routes.deps import get_current_user, require_admin, require_teacher
 # Helpers
 # ---------------------------------------------------------------------------
 
+def _user_avatar_url(u: User) -> Optional[str]:
+    return getattr(u, "avatar_url", None)
+
+
+def _user_banner_url(u: User) -> Optional[str]:
+    return getattr(u, "banner_url", None)
+
+
 def _user_display(u: User) -> dict:
     return {
         "id": u.id,
         "first_name": u.first_name,
         "last_name": u.last_name,
         "role": u.role.value if u.role else "student",
-        "avatar_url": u.avatar_url,
+        "avatar_url": _user_avatar_url(u),
+        "banner_url": _user_banner_url(u),
     }
 
 
@@ -822,7 +831,8 @@ def _user_full(u: User) -> dict:
         "phone": u.phone,
         "iin": u.iin,
         "role": u.role.value if u.role else "student",
-        "avatar_url": u.avatar_url,
+        "avatar_url": _user_avatar_url(u),
+        "banner_url": _user_banner_url(u),
         "is_active": u.is_active,
         "is_online": u.is_online,
         "verification_status": u.verification_status.value if u.verification_status else "unverified",
@@ -831,33 +841,72 @@ def _user_full(u: User) -> dict:
     }
 
 
+def _user_contact(u: User) -> dict:
+    return {
+        "id": u.id,
+        "first_name": u.first_name,
+        "last_name": u.last_name,
+        "email": u.email,
+        "role": u.role.value if u.role else "student",
+        "avatar_url": _user_avatar_url(u),
+        "banner_url": _user_banner_url(u),
+        "is_active": u.is_active,
+        "is_online": u.is_online,
+        "last_seen": u.last_seen.isoformat() if u.last_seen else None,
+        "created_at": u.created_at.isoformat() if u.created_at else None,
+    }
+
+
+def _user_search_clause(search: Optional[str]):
+    if not search:
+        return None
+
+    term = search.strip()
+    if not term:
+        return None
+
+    pattern = f"%{term}%"
+    full_name = User.first_name + " " + User.last_name
+    reverse_full_name = User.last_name + " " + User.first_name
+
+    return or_(
+        User.first_name.ilike(pattern),
+        User.last_name.ilike(pattern),
+        User.middle_name.ilike(pattern),
+        User.email.ilike(pattern),
+        User.phone.ilike(pattern),
+        User.iin.ilike(pattern),
+        full_name.ilike(pattern),
+        reverse_full_name.ilike(pattern),
+    )
+
+
 @users_router.get("/")
 async def get_users(
     skip: int = 0,
     limit: int = 50,
     role: Optional[str] = None,
     search: Optional[str] = None,
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    q = select(User).where(User.is_active == True)
+    filters = [User.is_active == True]
     if role:
         try:
-            q = q.where(User.role == UserRole(role))
+            filters.append(User.role == UserRole(role))
         except ValueError:
             pass
-    if search:
-        pattern = f"%{search}%"
-        q = q.where(or_(
-            User.first_name.ilike(pattern),
-            User.last_name.ilike(pattern),
-            User.email.ilike(pattern),
-        ))
+    search_clause = _user_search_clause(search)
+    if search_clause is not None:
+        filters.append(search_clause)
+
+    q = select(User).where(and_(*filters))
     q = q.order_by(User.created_at.desc()).offset(skip).limit(limit)
     result = await db.execute(q)
     users = result.scalars().all()
-    total = (await db.execute(select(func.count(User.id)).where(User.is_active == True))).scalar_one()
-    return {"items": [_user_full(u) for u in users], "total": total}
+    total = (await db.execute(select(func.count(User.id)).where(and_(*filters)))).scalar_one()
+    serializer = _user_full if _is_admin_like(current_user) else _user_contact
+    return {"items": [serializer(u) for u in users], "total": total}
 
 
 class UserUpdateBody(BaseModel):
@@ -1034,6 +1083,139 @@ async def my_dashboard(
         data["my_subjects"] = [{"id": r[0], "name": r[1], "code": r[2], "credits": r[3], "semester": r[4]} for r in ts_r.fetchall()]
 
     return data
+
+
+@users_router.get("/{user_id}/social-profile")
+async def get_user_social_profile(
+    user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from models.smart_learning import SessionEvent
+
+    user = await db.get(User, user_id)
+    if not user or not user.is_active:
+        raise HTTPException(status_code=404, detail="РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ")
+
+    serializer = _user_full if current_user.id == user.id or _is_admin_like(current_user) else _user_contact
+    data: dict = {
+        "user": serializer(user),
+        "student_profile": None,
+        "teacher_profile": None,
+        "group": None,
+        "stats": {},
+        "recent_activities": [],
+    }
+
+    sp_result = await db.execute(select(StudentProfile).where(StudentProfile.user_id == user.id))
+    sp = sp_result.scalar_one_or_none()
+    if sp:
+        await _recalculate_student_gpa(db, sp.id)
+        data["student_profile"] = {
+            "id": sp.id,
+            "student_id": sp.student_id,
+            "gpa": sp.gpa,
+            "current_course": sp.current_course.value if sp.current_course else None,
+            "education_type": sp.education_type,
+            "payment_type": sp.payment_type,
+            "scholarship_status": sp.scholarship_status,
+            "total_credits": sp.total_credits,
+        }
+        if sp.group_id:
+            group = await db.get(Group, sp.group_id)
+            if group:
+                data["group"] = {"id": group.id, "name": group.name}
+
+    tp_result = await db.execute(select(TeacherProfile).where(TeacherProfile.user_id == user.id))
+    tp = tp_result.scalar_one_or_none()
+    if tp:
+        data["teacher_profile"] = {
+            "id": tp.id,
+            "teacher_id": tp.teacher_id,
+            "position": tp.position,
+            "academic_degree": tp.academic_degree,
+            "experience_years": tp.experience_years,
+            "office": tp.office,
+        }
+
+    posts_count = (await db.execute(
+        select(func.count(Post.id)).where(Post.author_id == user.id, Post.is_published == True)
+    )).scalar_one()
+    messages_count = (await db.execute(
+        select(func.count(Message.id)).where(Message.sender_id == user.id, Message.is_deleted == False)
+    )).scalar_one()
+    chats_count = (await db.execute(
+        select(func.count(ChatMember.id)).where(ChatMember.user_id == user.id)
+    )).scalar_one()
+    activity_since = datetime.utcnow() - timedelta(days=14)
+    activity_count = (await db.execute(
+        select(func.count(SessionEvent.id)).where(
+            SessionEvent.user_id == user.id,
+            SessionEvent.created_at >= activity_since,
+        )
+    )).scalar_one()
+
+    data["stats"] = {
+        "posts_count": posts_count,
+        "messages_count": messages_count,
+        "chats_count": chats_count,
+        "activity_count_14d": activity_count,
+    }
+
+    recent_events = (await db.execute(
+        select(SessionEvent)
+        .where(SessionEvent.user_id == user.id)
+        .order_by(SessionEvent.created_at.desc())
+        .limit(6)
+    )).scalars().all()
+
+    recent_posts = (await db.execute(
+        select(Post)
+        .where(Post.author_id == user.id, Post.is_published == True)
+        .order_by(Post.created_at.desc())
+        .limit(3)
+    )).scalars().all()
+
+    activities = [
+        {
+            "type": "session_event",
+            "title": event.event_type,
+            "description": None,
+            "page_url": event.page_url,
+            "metadata": event.event_metadata or {},
+            "created_at": event.created_at.isoformat() if event.created_at else None,
+        }
+        for event in recent_events
+    ]
+    activities.extend([
+        {
+            "type": "post",
+            "title": post.title,
+            "description": post.content[:160] if post.content else None,
+            "page_url": "/social/posts",
+            "metadata": {"post_type": post.post_type.value if post.post_type else "news"},
+            "created_at": post.created_at.isoformat() if post.created_at else None,
+        }
+        for post in recent_posts
+    ])
+
+    activities.sort(key=lambda item: item.get("created_at") or "", reverse=True)
+    data["recent_activities"] = activities[:8]
+    return data
+
+
+@users_router.get("/{user_id}")
+async def get_user_public(
+    user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await db.get(User, user_id)
+    if not user or not user.is_active:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    if current_user.id == user.id or _is_admin_like(current_user):
+        return _user_full(user)
+    return _user_contact(user)
 
 
 # ===========================================================================
@@ -1781,6 +1963,7 @@ async def get_courses(
 bonuses_router = APIRouter()
 
 
+@bonuses_router.get("")
 @bonuses_router.get("/")
 async def get_bonuses(
     current_user: User = Depends(get_current_user),
@@ -2390,7 +2573,8 @@ async def get_my_groups(
                     "first_name": u.first_name,
                     "last_name": u.last_name,
                     "email": u.email,
-                    "avatar_url": u.avatar_url,
+                    "avatar_url": _user_avatar_url(u),
+                    "banner_url": _user_banner_url(u),
                     "gpa": sp.gpa,
                     "payment_type": sp.payment_type,
                     "scholarship_status": sp.scholarship_status,
@@ -2506,7 +2690,8 @@ async def get_my_students(
             "first_name": u.first_name,
             "last_name": u.last_name,
             "email": u.email,
-            "avatar_url": u.avatar_url,
+            "avatar_url": _user_avatar_url(u),
+            "banner_url": _user_banner_url(u),
             "group_id": sp.group_id,
             "group_name": grp.name if grp else "—",
             "gpa": sp.gpa,
@@ -2801,7 +2986,8 @@ async def get_student_profile(
         "last_name": u.last_name,
         "email": u.email,
         "phone": u.phone,
-        "avatar_url": u.avatar_url,
+        "avatar_url": _user_avatar_url(u),
+        "banner_url": _user_banner_url(u),
         "group_id": sp.group_id,
         "group_name": grp.name if grp else "—",
         "gpa": sp.gpa,

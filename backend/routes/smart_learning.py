@@ -5,6 +5,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from loguru import logger
 
 from database.connection import get_db
 from models.user import User
@@ -51,6 +52,14 @@ async def record_session_event(
     """Записать событие сессии (клик, пауза, и т.д.)"""
     await CognitiveStateEngine.record_event(
         db, current_user.id, data.event_type, data.page_url, data.metadata
+    )
+    logger.info(
+        "ACTIVITY user={} role={} event={} page={} metadata={}",
+        current_user.id,
+        current_user.role.value if current_user.role else "unknown",
+        data.event_type,
+        data.page_url or "-",
+        data.metadata or {},
     )
     return {"recorded": True}
 

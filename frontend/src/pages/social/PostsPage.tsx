@@ -32,6 +32,55 @@ interface PostUI extends PostData {
   showComments: boolean
 }
 
+const DEMO_POSTS: PostData[] = [
+  {
+    id: -101,
+    title: 'AI Study Jam',
+    content: 'Сегодня в Digital Hub разбираем, как превращать слабые темы из силлабуса в недельный план повторения. Можно прийти со своими оценками и вопросами.',
+    post_type: 'event',
+    cover_image_url: null,
+    likes_count: 24,
+    comments_count: 3,
+    created_at: '2026-05-17T09:30:00Z',
+    liked_by_me: false,
+    author: { id: -1, first_name: 'Yassawi', last_name: 'Digital Hub' },
+  },
+  {
+    id: -102,
+    title: 'Практика по Python',
+    content: 'Группа ААЖ-211 открыла общий разбор задач по файлам, словарям и функциям. Материалы закрепим в чате группы после занятия.',
+    post_type: 'discussion',
+    cover_image_url: null,
+    likes_count: 18,
+    comments_count: 2,
+    created_at: '2026-05-16T14:10:00Z',
+    liked_by_me: true,
+    author: { id: -2, first_name: 'Айдана', last_name: 'Серикова' },
+  },
+  {
+    id: -103,
+    title: 'Команда на Smart Campus',
+    content: 'Ищем участников в мини-команду: frontend, аналитика данных и UX. Тема проекта — посещаемость, ранние риски и персональные рекомендации.',
+    post_type: 'news',
+    cover_image_url: null,
+    likes_count: 31,
+    comments_count: 5,
+    created_at: '2026-05-15T11:45:00Z',
+    liked_by_me: false,
+    author: { id: -3, first_name: 'Марат', last_name: 'Ахметов' },
+  },
+]
+
+const DEMO_COMMENTS: Record<number, CommentData[]> = {
+  [-101]: [
+    { id: -1001, content: 'Можно ли прийти с ноутбуком и своим планом?', created_at: '2026-05-17T10:00:00Z', author: { id: -4, first_name: 'Дана', last_name: 'Ораз' } },
+    { id: -1002, content: 'Да, будет практический разбор по вашим темам.', created_at: '2026-05-17T10:08:00Z', author: { id: -1, first_name: 'Yassawi', last_name: 'Digital Hub' } },
+  ],
+  [-102]: [
+    { id: -1003, content: 'Добавьте, пожалуйста, задачи по CSV.', created_at: '2026-05-16T15:30:00Z', author: { id: -5, first_name: 'Ерлан', last_name: 'Маратов' } },
+  ],
+}
+
 function getInitials(name: string) {
   return name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
 }
@@ -58,8 +107,13 @@ export default function PostsPage() {
 
   useEffect(() => {
     api.get<PostData[]>('/posts/')
-      .then(r => setPosts(r.map((p: PostData) => ({ ...p, comments: [], showComments: false }))))
-      .catch(() => {})
+      .then(r => {
+        const realPosts = Array.isArray(r) ? r : []
+        setPosts([...DEMO_POSTS, ...realPosts].map((p: PostData) => ({ ...p, comments: [], showComments: false })))
+      })
+      .catch(() => {
+        setPosts(DEMO_POSTS.map((p) => ({ ...p, comments: [], showComments: false })))
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -68,6 +122,14 @@ export default function PostsPage() {
   }
 
   const handleLike = async (id: number) => {
+    if (id < 0) {
+      setPosts(prev => prev.map(p => p.id === id ? {
+        ...p,
+        liked_by_me: !p.liked_by_me,
+        likes_count: p.liked_by_me ? Math.max(0, p.likes_count - 1) : p.likes_count + 1,
+      } : p))
+      return
+    }
     try {
       const r = await api.post<{ liked: boolean; likes_count: number }>(`/posts/${id}/like`)
       setPosts(prev => prev.map(p => p.id === id ? { ...p, liked_by_me: r.liked, likes_count: r.likes_count } : p))
@@ -77,6 +139,13 @@ export default function PostsPage() {
   const toggleComments = async (id: number) => {
     const post = posts.find(p => p.id === id)
     if (!post) return
+    if (id < 0) {
+      setPosts(prev => prev.map(p => p.id === id
+        ? { ...p, comments: p.comments.length ? p.comments : (DEMO_COMMENTS[id] || []), showComments: !p.showComments }
+        : p
+      ))
+      return
+    }
     if (!post.showComments && post.comments.length === 0) {
       try {
         const r = await api.get<CommentData[]>(`/posts/${id}/comments`)
@@ -90,6 +159,17 @@ export default function PostsPage() {
   const handleAddComment = async (postId: number) => {
     const content = (commentInputs[postId] || '').trim()
     if (!content) return
+    if (postId < 0) {
+      const localComment: CommentData = {
+        id: Date.now() * -1,
+        content,
+        created_at: new Date().toISOString(),
+        author: user ? { id: Number((user as any).id || 0), first_name: user.first_name, last_name: user.last_name } : null,
+      }
+      setPosts(prev => prev.map(p => p.id === postId ? { ...p, comments: [...p.comments, localComment], comments_count: p.comments_count + 1, showComments: true } : p))
+      setCommentInputs(prev => ({ ...prev, [postId]: '' }))
+      return
+    }
     try {
       const r = await api.post<CommentData>(`/posts/${postId}/comments`, { content })
       setPosts(prev => prev.map(p => p.id === postId ? { ...p, comments: [...p.comments, r], comments_count: p.comments_count + 1, showComments: true } : p))
@@ -114,7 +194,10 @@ export default function PostsPage() {
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="max-w-6xl mx-auto pb-10">
 
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-display font-bold text-black dark:text-white">Лента сообщества</h1>
+        <div>
+          <h1 className="text-2xl font-display font-bold text-black dark:text-white">Посты сообщества</h1>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Живые обсуждения, учебные объявления и идеи студентов</p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
@@ -129,22 +212,22 @@ export default function PostsPage() {
             <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">{user?.email || 'Студент'}</p>
             <div className="flex justify-around border-t border-gray-200 dark:border-gray-800 pt-4 px-2">
               <div className="text-center">
-                <p className="text-lg font-bold text-gray-900 dark:text-white">12</p>
+                <p className="text-lg font-bold text-gray-900 dark:text-white">{posts.length}</p>
                 <p className="text-xs text-gray-500 dark:text-gray-400">Постов</p>
               </div>
               <div className="text-center">
-                <p className="text-lg font-bold text-gray-900 dark:text-white">142</p>
-                <p className="text-xs text-gray-500 dark:text-gray-400">Подписчиков</p>
+                <p className="text-lg font-bold text-gray-900 dark:text-white">{posts.reduce((sum, post) => sum + post.likes_count, 0)}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">Реакций</p>
               </div>
             </div>
           </Card>
 
           <Card className="p-3 shadow-sm">
             <nav className="space-y-1">
-              <a href="#" className="block px-3 py-2.5 text-sm font-medium rounded-xl bg-gradient-to-r from-primary-500/10 to-primary-500/5 text-primary-600 dark:from-primary-500/20 dark:to-transparent dark:text-primary-400 border border-primary-500/20">🔥 Горячее в ленте</a>
-              <a href="#" className="block px-3 py-2.5 text-sm font-medium rounded-xl text-gray-700 dark:text-gray-300 hover:bg-white dark:hover:bg-dark-200 transition-colors">🔖 Сохраненное</a>
-              <a href="#" className="block px-3 py-2.5 text-sm font-medium rounded-xl text-gray-700 dark:text-gray-300 hover:bg-white dark:hover:bg-dark-200 transition-colors">👥 Мои группы</a>
-              <a href="#" className="block px-3 py-2.5 text-sm font-medium rounded-xl text-gray-700 dark:text-gray-300 hover:bg-white dark:hover:bg-dark-200 transition-colors">📊 Статистика активности</a>
+              <a href="#" className="block px-3 py-2.5 text-sm font-medium rounded-xl bg-gradient-to-r from-primary-500/10 to-primary-500/5 text-primary-600 dark:from-primary-500/20 dark:to-transparent dark:text-primary-400 border border-primary-500/20">Горячее в ленте</a>
+              <a href="#" className="block px-3 py-2.5 text-sm font-medium rounded-xl text-gray-700 dark:text-gray-300 hover:bg-white dark:hover:bg-dark-200 transition-colors">Сохраненное</a>
+              <a href="#" className="block px-3 py-2.5 text-sm font-medium rounded-xl text-gray-700 dark:text-gray-300 hover:bg-white dark:hover:bg-dark-200 transition-colors">Мои группы</a>
+              <a href="#" className="block px-3 py-2.5 text-sm font-medium rounded-xl text-gray-700 dark:text-gray-300 hover:bg-white dark:hover:bg-dark-200 transition-colors">Статистика активности</a>
             </nav>
           </Card>
         </div>
@@ -187,6 +270,7 @@ export default function PostsPage() {
                       </div>
                     </div>
 
+                    {post.title && <h3 className="mb-2 text-lg font-bold text-gray-900 dark:text-white">{post.title}</h3>}
                     <p className="text-black dark:text-gray-200 text-sm leading-relaxed whitespace-pre-line">{post.content}</p>
 
                     {post.cover_image_url && <div className="mt-3 rounded-xl overflow-hidden shadow-sm"><img src={post.cover_image_url} alt="" className="w-full object-cover max-h-96" /></div>}

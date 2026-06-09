@@ -5,10 +5,16 @@ EduAI Platform - Главный файл приложения.
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+import time
+import traceback
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request as StarletteRequest
+from starlette.responses import Response as StarletteResponse
+import jwt
 
 from config.settings import settings
 from database.connection import init_db
@@ -27,6 +33,7 @@ async def lifespan(app: FastAPI):
     # Создание директорий для uploads
     UPLOAD_DIR.mkdir(exist_ok=True)
     (UPLOAD_DIR / "avatars").mkdir(exist_ok=True)
+    (UPLOAD_DIR / "banners").mkdir(exist_ok=True)
     (UPLOAD_DIR / "documents").mkdir(exist_ok=True)
     (UPLOAD_DIR / "posts").mkdir(exist_ok=True)
     (UPLOAD_DIR / "chat").mkdir(exist_ok=True)
@@ -125,15 +132,65 @@ app.include_router(report_router, prefix="/api/reports", tags=["Reports"])
 # ═══════════════════════════════════════════
 # AUDIT LOGGING MIDDLEWARE
 # ═══════════════════════════════════════════
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request as StarletteRequest
-from starlette.responses import Response as StarletteResponse
-import time
+def _request_ip(request: StarletteRequest) -> str:
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _request_user_id(request: StarletteRequest) -> str:
+    token = request.headers.get("authorization", "").replace("Bearer ", "").strip()
+    if not token:
+        return "anon"
+    try:
+        payload = jwt.decode(token, options={"verify_signature": False})
+        user_id = payload.get("sub") or payload.get("user_id")
+        return str(user_id or "anon")
+    except Exception:
+        return "anon"
+
+
+class RequestLogMiddleware(BaseHTTPMiddleware):
+    """Structured HTTP logs with user, path, status, and latency."""
+
+    async def dispatch(self, request: StarletteRequest, call_next):
+        started = time.perf_counter()
+        user_id = _request_user_id(request)
+        ip = _request_ip(request)
+
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            logger.exception(
+                "HTTP {} {} -> 500 user={} ip={} {:.1f}ms error={}",
+                request.method,
+                request.url.path,
+                user_id,
+                ip,
+                elapsed_ms,
+                exc,
+            )
+            raise
+
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        logger.info(
+            "HTTP {} {} -> {} user={} ip={} {:.1f}ms",
+            request.method,
+            request.url.path,
+            response.status_code,
+            user_id,
+            ip,
+            elapsed_ms,
+        )
+        return response
+
 
 class AuditMiddleware(BaseHTTPMiddleware):
     """Логирует все изменяющие запросы (POST/PUT/PATCH/DELETE) в AuditLog."""
     MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
-    SKIP_PATHS = {"/api/auth/login", "/api/health", "/api/config/public", "/api/ai/chat"}
+    SKIP_PATHS = {"/api/auth/login", "/api/health", "/api/config/public", "/api/ai/chat", "/api/smart/cognitive/event"}
 
     async def dispatch(self, request: StarletteRequest, call_next):
         if request.method not in self.MUTATING:
@@ -149,23 +206,18 @@ class AuditMiddleware(BaseHTTPMiddleware):
             try:
                 from database.connection import async_session_maker
                 from models.admin_models import AuditLog
-                import jwt
                 token = request.headers.get("authorization", "").replace("Bearer ", "")
                 if token:
                     payload = jwt.decode(token, options={"verify_signature": False})
                     user_id = payload.get("sub") or payload.get("user_id")
                     if user_id:
-                        forwarded = request.headers.get("X-Forwarded-For")
-                        ip = forwarded.split(",")[0].strip() if forwarded else (
-                            request.client.host if request.client else "unknown"
-                        )
                         async with async_session_maker() as session:
                             log = AuditLog(
                                 user_id=int(user_id),
                                 action=f"{request.method} {path}",
                                 target_type=path.split("/")[2] if len(path.split("/")) > 2 else "api",
                                 details=f"Status {response.status_code}",
-                                ip_address=ip,
+                                ip_address=_request_ip(request),
                             )
                             session.add(log)
                             await session.commit()
@@ -174,13 +226,13 @@ class AuditMiddleware(BaseHTTPMiddleware):
 
         return response
 
+app.add_middleware(RequestLogMiddleware)
 app.add_middleware(AuditMiddleware)
 
 
 # Обработчик ошибок для отладки
 from fastapi import Request
 from fastapi.responses import JSONResponse
-import traceback
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -223,5 +275,7 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=8000,
         reload=settings.DEBUG,
-        workers=1 if settings.DEBUG else 4
+        workers=1 if settings.DEBUG else 4,
+        log_level="info",
+        access_log=False,
     )

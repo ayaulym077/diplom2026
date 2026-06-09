@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status, Request, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
+from loguru import logger
 
 from database.connection import get_db
 from services.auth_service import auth_service
@@ -35,6 +36,22 @@ def get_client_ip(request: Request) -> str:
     if forwarded:
         return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
+
+
+def _delete_uploaded_file(file_url: str | None) -> None:
+    if not file_url or not file_url.startswith("/uploads/"):
+        return
+
+    relative = file_url.removeprefix("/uploads/").strip("/")
+    candidate = (UPLOAD_DIR / relative).resolve()
+    uploads_root = UPLOAD_DIR.resolve()
+
+    if uploads_root not in candidate.parents:
+        logger.warning(f"Skipped deleting file outside uploads: {file_url}")
+        return
+
+    if candidate.exists() and candidate.is_file():
+        candidate.unlink(missing_ok=True)
 
 
 @router.post("/login/iin", response_model=TokenResponse)
@@ -268,19 +285,26 @@ async def upload_avatar(
     dest = UPLOAD_DIR / "avatars" / filename
     dest.write_bytes(content)
 
-    # Delete old avatar file if exists
-    if current_user.avatar_url and current_user.avatar_url.startswith("/uploads/avatars/"):
-        old_path = UPLOAD_DIR.parent / current_user.avatar_url.lstrip("/").replace("uploads/", "uploads" + "/", 1)
-        # simplify
-        old_file = UPLOAD_DIR / "avatars" / current_user.avatar_url.split("/")[-1]
-        if old_file.exists() and old_file != dest:
-            old_file.unlink(missing_ok=True)
+    if current_user.avatar_url and current_user.avatar_url != f"/uploads/avatars/{filename}":
+        _delete_uploaded_file(current_user.avatar_url)
 
     current_user.avatar_url = f"/uploads/avatars/{filename}"
     db.add(current_user)
     await db.commit()
 
     return {"avatar_url": current_user.avatar_url}
+
+
+@router.delete("/me/avatar")
+async def delete_avatar(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    _delete_uploaded_file(current_user.avatar_url)
+    current_user.avatar_url = None
+    db.add(current_user)
+    await db.commit()
+    return {"avatar_url": None}
 
 
 @router.post("/me/banner")
@@ -304,8 +328,24 @@ async def upload_banner(
 
     # Store in user model — use avatar_url field pattern or a separate field
     # For now we return the URL and frontend can use it  
-    banner_url = f"/uploads/avatars/{filename}"
-    return {"banner_url": banner_url}
+    if current_user.banner_url and current_user.banner_url != f"/uploads/avatars/{filename}":
+        _delete_uploaded_file(current_user.banner_url)
+    current_user.banner_url = f"/uploads/avatars/{filename}"
+    db.add(current_user)
+    await db.commit()
+    return {"banner_url": current_user.banner_url}
+
+
+@router.delete("/me/banner")
+async def delete_banner(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    _delete_uploaded_file(current_user.banner_url)
+    current_user.banner_url = None
+    db.add(current_user)
+    await db.commit()
+    return {"banner_url": None}
 
 
 @router.post("/me/document")

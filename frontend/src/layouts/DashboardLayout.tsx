@@ -3,6 +3,7 @@ import Header from '@/components/layout/Header'
 import FloatingNav from '@/components/layout/FloatingNav'
 import MobileBottomNav from '@/components/layout/MobileBottomNav'
 import VoiceAssistant from '@/components/VoiceAssistant/VoiceAssistant'
+import PersistentChatDock from '@/components/layout/PersistentChatDock'
 
 export default function DashboardLayout() {
   return (
@@ -25,6 +26,9 @@ export default function DashboardLayout() {
 
       {/* Mobile Bottom Navigation */}
       <MobileBottomNav />
+
+      {/* Persistent quick chat access */}
+      <PersistentChatDock />
 
       {/* ARIA — Voice Assistant powered by Gemini 2.0 Live */}
       <VoiceAssistant />

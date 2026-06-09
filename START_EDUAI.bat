@@ -1,5 +1,7 @@
 @echo off
 title EduAI Platform
 cd /d "%~dp0"
-python start.py
+chcp 65001 >nul
+set PYTHONUTF8=1
+python -u start.py
 pause

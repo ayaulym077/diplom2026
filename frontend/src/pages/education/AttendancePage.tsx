@@ -43,6 +43,48 @@ const DAY_NAMES: Record<string, string> = {
 
 type Period = 'week' | 'month' | 'all'
 
+const DEMO_SUBJECTS = [
+  'Программирование на Python',
+  'Базы данных',
+  'Веб-разработка',
+  'Информационная безопасность',
+  'Алгоритмы и структуры данных',
+]
+
+function buildDemoAttendance(): AttendanceRecord[] {
+  const statuses: AttendanceRecord['status'][] = [
+    'present', 'present', 'late', 'present', 'excused',
+    'present', 'absent', 'present', 'present', 'late',
+    'present', 'present', 'present', 'excused', 'present',
+  ]
+  const items: AttendanceRecord[] = []
+  const cursor = new Date()
+  let index = 0
+
+  while (items.length < 18) {
+    cursor.setDate(cursor.getDate() - (index === 0 ? 0 : 1))
+    index += 1
+    const day = cursor.getDay()
+    if (day === 0 || day === 6) continue
+
+    const iso = cursor.toISOString().slice(0, 10)
+    const status = statuses[items.length % statuses.length]
+    items.push({
+      id: -items.length - 1,
+      date: iso,
+      day: cursor.toLocaleDateString('en-US', { weekday: 'short' }),
+      subject: DEMO_SUBJECTS[items.length % DEMO_SUBJECTS.length],
+      student_name: 'Демо студент',
+      student_id: -1,
+      status,
+      comment: status === 'absent' ? 'Демо-пропуск для проверки дизайна' : null,
+      start_time: '09:00',
+    })
+  }
+
+  return items
+}
+
 function getDateRange(period: Period): { from: string; to: string } | null {
   if (period === 'all') return null
   const now = new Date()
@@ -69,7 +111,8 @@ export default function AttendancePage() {
   const [filterSubject, setFilterSubject] = useState('Все предметы')
   const [filterStatus, setFilterStatus] = useState('all')
   const [filterStudent, setFilterStudent] = useState('')
-  const [period, setPeriod] = useState<Period>('week')
+  const [period, setPeriod] = useState<Period>('all')
+  const [demoMode, setDemoMode] = useState(false)
 
   /* Admin/teacher: group filter */
   const [groups, setGroups] = useState<GroupOption[]>([])
@@ -99,13 +142,22 @@ export default function AttendancePage() {
     api.get<AttendanceRecord[]>(`/attendance?${params}`)
       .then(data => {
         let records = Array.isArray(data) ? data : []
+        if (records.length === 0) {
+          records = buildDemoAttendance()
+          setDemoMode(true)
+        } else {
+          setDemoMode(false)
+        }
         const range = getDateRange(period)
         if (range) {
           records = records.filter(r => r.date >= range.from && r.date <= range.to)
         }
         setAttendance(records)
       })
-      .catch(() => setAttendance([]))
+      .catch(() => {
+        setDemoMode(true)
+        setAttendance(buildDemoAttendance())
+      })
       .finally(() => setLoading(false))
   }, [selectedGroupId, period])
 
@@ -145,6 +197,11 @@ export default function AttendancePage() {
         <p className="text-black dark:text-gray-400 mt-1">
           {isAdmin ? 'Посещаемость по всей платформе' : isTeacher ? 'Посещаемость ваших групп' : 'Ваш журнал посещаемости за текущий семестр'}
         </p>
+        {demoMode && (
+          <p className="mt-2 inline-flex rounded-full border border-primary-300/50 bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700 dark:border-primary-700/50 dark:bg-primary-900/20 dark:text-primary-300">
+            Демо-данные показаны до появления записей в журнале
+          </p>
+        )}
       </div>
 
       {/* Compact Stats & Progress */}
@@ -258,6 +315,24 @@ export default function AttendancePage() {
           </div>
         </div>
       </Card>
+
+      {/* Recent attendance strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {filtered.slice(0, 6).map((record) => {
+          const cfg = statusConfig[record.status] ?? statusConfig.absent
+          const StatusIcon = cfg.icon
+          return (
+            <Card key={`strip-${record.id}`} padding="sm" className="overflow-hidden">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-gray-500">{record.date?.slice(5).replace('-', '.') || '—'}</span>
+                <StatusIcon className={`w-4 h-4 ${record.status === 'present' ? 'text-green-500' : record.status === 'late' ? 'text-yellow-500' : record.status === 'excused' ? 'text-blue-500' : 'text-red-500'}`} />
+              </div>
+              <p className="mt-2 line-clamp-2 text-xs font-bold text-gray-900 dark:text-white">{getSubject(record)}</p>
+              <span className={`mt-3 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${cfg.badge}`}>{cfg.label}</span>
+            </Card>
+          )
+        })}
+      </div>
 
       {/* Table */}
       <Card padding="none" className="overflow-hidden bg-white/50 dark:bg-dark-200/50 backdrop-blur-xl border border-gray-100 dark:border-white/5 shadow-glass">

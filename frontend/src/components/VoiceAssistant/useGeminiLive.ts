@@ -6,7 +6,7 @@ import { useRef, useState, useCallback, useEffect } from 'react'
 import { MicrophoneRecorder, PCMAudioPlayer } from './audioUtils'
 
 // ─────────────────────────── CONFIG ───────────────────────────
-const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY || 'AIzaSyCCnnBpwJ6DfOJLn3mZPSxzyXLUjeLigsA'
+const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY || ''
 const WS_URL = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${GEMINI_API_KEY}`
 const MODEL = 'models/gemini-2.5-flash-native-audio-preview-12-2025'
 
@@ -268,6 +268,13 @@ export function useGeminiLive({
 
   // ── Connect to Gemini Live ─────────────────────────────────
   const connect = useCallback(async () => {
+    if (!GEMINI_API_KEY) {
+      const errText = 'VITE_GEMINI_API_KEY is not configured'
+      lastErrorRef.current = errText
+      setLastError(errText)
+      updateState('error')
+      return
+    }
     // If already connected or connecting, skip
     if (wsRef.current && wsRef.current.readyState <= WebSocket.OPEN) return
     // Clean up any stale WS that might be in CLOSING state

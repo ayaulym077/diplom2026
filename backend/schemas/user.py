@@ -63,6 +63,7 @@ class UserResponse(BaseModel):
     nickname: Optional[str] = None
     birth_date: Optional[date] = None
     avatar_url: Optional[str] = None
+    banner_url: Optional[str] = None
     role: UserRole
     verification_status: VerificationStatus
     is_verified: bool = False

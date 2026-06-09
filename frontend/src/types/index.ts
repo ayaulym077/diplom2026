@@ -45,7 +45,8 @@ export interface User {
   last_name: string
   middle_name?: string
   role: UserRole
-  avatar_url?: string
+  avatar_url?: string | null
+  banner_url?: string | null
   is_active: boolean
   is_verified: boolean
   created_at: string

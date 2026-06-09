@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 # Create async engine with SQLite/PostgreSQL support
 engine_kwargs = {
-    "echo": settings.DEBUG,
+    "echo": settings.DATABASE_ECHO,
 }
 
 # PostgreSQL specific settings
@@ -88,6 +88,8 @@ async def _sync_sqlite_schema(conn):
         await conn.exec_driver_sql(
             "ALTER TABLE users ADD COLUMN preferred_language VARCHAR(10) NOT NULL DEFAULT 'ru'"
         )
+    if "banner_url" not in user_columns:
+        await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN banner_url VARCHAR(500)")
 
     # Backfill legacy grades so transcript and AI analysis can group them by the
     # 15-week academic timeline. Topic order is the most reliable signal for old

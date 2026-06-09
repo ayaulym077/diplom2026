@@ -7,6 +7,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta
 from typing import Optional, Tuple, List
+import bcrypt as _bcrypt
 from passlib.context import CryptContext
 from jose import jwt, JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +16,13 @@ from loguru import logger
 
 from config.settings import settings
 from models.user import User, UserSession, LoginMethod, VerificationStatus, UserRole
+
+
+if not hasattr(_bcrypt, "__about__"):
+    class _BcryptAbout:
+        __version__ = getattr(_bcrypt, "__version__", "unknown")
+
+    _bcrypt.__about__ = _BcryptAbout()
 
 
 # Контекст для хэширования паролей

@@ -105,6 +105,15 @@ const EXACT_TEXTS: Record<string, TranslationSet> = {
   'Анализ по темам силлабуса': entry('Анализ по темам силлабуса', 'Силлабус тақырыптары бойынша талдау', 'Syllabus topic analysis', 'Müfredat konu analizi'),
   'Студентов с трудностями:': entry('Студентов с трудностями:', 'Қиындық көріп жүрген студенттер:', 'Students struggling:', 'Zorlanan öğrenciler:'),
   'Профиль пользователя EduAI. Здесь можно добавить описание, проекты, навыки и документы.': entry('Профиль пользователя EduAI. Здесь можно добавить описание, проекты, навыки и документы.', 'EduAI пайдаланушы профилі. Мұнда сипаттама, жобалар, дағдылар және құжаттар қосуға болады.', 'EduAI user profile. You can add a bio, projects, skills, and documents here.', 'EduAI kullanıcı profili. Buraya açıklama, projeler, beceriler ve belgeler ekleyebilirsiniz.'),
+  'Академический профиль и карьерная витрина': entry('Академический профиль и карьерная витрина', 'Академиялық профиль және карьералық витрина', 'Academic profile and career showcase', 'Akademik profil ve kariyer vitrini'),
+  'Проекты, сертификаты, навыки, документы и стажировки собраны в одном месте, чтобы показать развитие студента на платформе.': entry('Проекты, сертификаты, навыки, документы и стажировки собраны в одном месте, чтобы показать развитие студента на платформе.', 'Жобалар, сертификаттар, дағдылар, құжаттар және тағылымдамалар студенттің платформадағы дамуын көрсету үшін бір жерде жиналған.', 'Projects, certificates, skills, documents, and internships are collected in one place to show the student journey on the platform.', 'Projeler, sertifikalar, beceriler, belgeler ve stajlar öğrencinin platformdaki gelişimini göstermek için tek yerde toplandı.'),
+  'Сообщения': entry('Сообщения', 'Хабарламалар', 'Messages', 'Mesajlar'),
+  'Личное сообщение': entry('Личное сообщение', 'Жеке хабарлама', 'Direct message', 'Özel mesaj'),
+  'Групповой чат': entry('Групповой чат', 'Топтық чат', 'Group chat', 'Grup sohbeti'),
+  'Быстрый доступ': entry('Быстрый доступ', 'Жылдам қолжетімділік', 'Quick access', 'Hızlı erişim'),
+  'Открыть сообщения': entry('Открыть сообщения', 'Хабарламаларды ашу', 'Open messages', 'Mesajları aç'),
+  'Сообщений пока нет': entry('Сообщений пока нет', 'Әзірге хабарлама жоқ', 'No messages yet', 'Henüz mesaj yok'),
+  'Чатов пока нет': entry('Чатов пока нет', 'Әзірге чат жоқ', 'No chats yet', 'Henüz sohbet yok'),
 
   // Navigation and headers
   'Главная': entry('Главная', 'Басты бет', 'Home', 'Ana sayfa'),
@@ -355,7 +364,22 @@ const FALLBACK_REPLACEMENTS: Record<Exclude<Lang, 'ru'>, Array<[string, string]>
     ['чат', 'чат'],
     ['сообщения', 'хабарламалар'],
     ['сообщение', 'хабарлама'],
+    ['академический профиль', 'академиялық профиль'],
+    ['карьерная витрина', 'карьералық витрина'],
     ['профиль', 'профиль'],
+    ['портфолио', 'портфолио'],
+    ['проекты', 'жобалар'],
+    ['проект', 'жоба'],
+    ['сертификаты', 'сертификаттар'],
+    ['сертификат', 'сертификат'],
+    ['стажировки', 'тағылымдамалар'],
+    ['стажировка', 'тағылымдама'],
+    ['документы', 'құжаттар'],
+    ['документ', 'құжат'],
+    ['навыки', 'дағдылар'],
+    ['навык', 'дағды'],
+    ['подтверждено', 'расталды'],
+    ['пройдено', 'аяқталды'],
     ['настройки', 'баптаулар'],
     ['безопасность', 'қауіпсіздік'],
     ['отчёты', 'есептер'],
@@ -413,6 +437,10 @@ const FALLBACK_REPLACEMENTS: Record<Exclude<Lang, 'ru'>, Array<[string, string]>
     ['итоговый', 'қорытынды'],
     ['текущие', 'ағымдағы'],
     ['сильные стороны', 'күшті жақтар'],
+    ['требуют внимания', 'назар аударуды қажет етеді'],
+    ['тема', 'тақырып'],
+    ['темы', 'тақырып'],
+    ['тем', 'тақырып'],
     ['области для улучшения', 'жақсарту бағыттары'],
     ['риски', 'тәуекелдер'],
     ['под риском', 'тәуекелде'],
@@ -458,7 +486,22 @@ const FALLBACK_REPLACEMENTS: Record<Exclude<Lang, 'ru'>, Array<[string, string]>
     ['чат', 'chat'],
     ['сообщения', 'messages'],
     ['сообщение', 'message'],
+    ['академический профиль', 'academic profile'],
+    ['карьерная витрина', 'career showcase'],
     ['профиль', 'profile'],
+    ['портфолио', 'portfolio'],
+    ['проекты', 'projects'],
+    ['проект', 'project'],
+    ['сертификаты', 'certificates'],
+    ['сертификат', 'certificate'],
+    ['стажировки', 'internships'],
+    ['стажировка', 'internship'],
+    ['документы', 'documents'],
+    ['документ', 'document'],
+    ['навыки', 'skills'],
+    ['навык', 'skill'],
+    ['подтверждено', 'verified'],
+    ['пройдено', 'completed'],
     ['настройки', 'settings'],
     ['безопасность', 'security'],
     ['отчёты', 'reports'],
@@ -516,6 +559,10 @@ const FALLBACK_REPLACEMENTS: Record<Exclude<Lang, 'ru'>, Array<[string, string]>
     ['итоговый', 'final'],
     ['текущие', 'current'],
     ['сильные стороны', 'strengths'],
+    ['требуют внимания', 'need attention'],
+    ['тема', 'topic'],
+    ['темы', 'topics'],
+    ['тем', 'topics'],
     ['области для улучшения', 'areas for improvement'],
     ['риски', 'risks'],
     ['под риском', 'at risk'],
@@ -561,7 +608,22 @@ const FALLBACK_REPLACEMENTS: Record<Exclude<Lang, 'ru'>, Array<[string, string]>
     ['чат', 'sohbet'],
     ['сообщения', 'mesajlar'],
     ['сообщение', 'mesaj'],
+    ['академический профиль', 'akademik profil'],
+    ['карьерная витрина', 'kariyer vitrini'],
     ['профиль', 'profil'],
+    ['портфолио', 'portfolyo'],
+    ['проекты', 'projeler'],
+    ['проект', 'proje'],
+    ['сертификаты', 'sertifikalar'],
+    ['сертификат', 'sertifika'],
+    ['стажировки', 'stajlar'],
+    ['стажировка', 'staj'],
+    ['документы', 'belgeler'],
+    ['документ', 'belge'],
+    ['навыки', 'beceriler'],
+    ['навык', 'beceri'],
+    ['подтверждено', 'doğrulandı'],
+    ['пройдено', 'tamamlandı'],
     ['настройки', 'ayarlar'],
     ['безопасность', 'güvenlik'],
     ['отчёты', 'raporlar'],
@@ -619,6 +681,10 @@ const FALLBACK_REPLACEMENTS: Record<Exclude<Lang, 'ru'>, Array<[string, string]>
     ['итоговый', 'final'],
     ['текущие', 'güncel'],
     ['сильные стороны', 'güçlü yönler'],
+    ['требуют внимания', 'dikkat gerekiyor'],
+    ['тема', 'konu'],
+    ['темы', 'konular'],
+    ['тем', 'konu'],
     ['области для улучшения', 'geliştirme alanları'],
     ['риски', 'riskler'],
     ['под риском', 'risk altında'],
@@ -815,6 +881,8 @@ function localize(input: string): string {
   if (canonical) return leading + EXACT_TEXTS[canonical][lang] + trailing
 
   if (lang === 'ru') return leading + repaired + trailing
+  if (!shouldUseFallbackTranslation(repaired)) return leading + repaired + trailing
+
   const fallback = applyFallback(repaired, lang)
   return leading + fallback + trailing
 }
@@ -827,6 +895,18 @@ function shouldTranslate(text: string) {
   if (text.length > 1200) return false
   if (aliasToRussian.has(normalizeKey(text))) return true
   return /[А-Яа-яЁёӘәҚқІіҒғӨөҮүҰұҺһ]|[РС][\u0080-\u04FF]|[вВ][Ђ-џ]|рџ|Т[^\sA-Za-z]/.test(text)
+}
+
+function shouldUseFallbackTranslation(text: string) {
+  if (text.length > 220) return false
+  if (/@|https?:\/\/|www\.|\/api\/|[{}<>]/i.test(text)) return false
+  if (/^\s*[\d\s.,:+#№-]+\s*$/.test(text)) return false
+
+  const words = text.split(/\s+/).filter(Boolean)
+  if (words.length > 14 && /[.!?…]/.test(text)) return false
+  if (words.length > 22) return false
+
+  return true
 }
 
 export function repairMojibake(input: string): string {

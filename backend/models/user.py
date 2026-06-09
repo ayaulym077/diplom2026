@@ -71,8 +71,9 @@ class User(Base):
     # Дата рождения
     birth_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     
-    # Фото профиля
+    # Фото профиля и шапка
     avatar_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    banner_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     
     # Роль
     role: Mapped[UserRole] = mapped_column(SQLEnum(UserRole), default=UserRole.STUDENT)

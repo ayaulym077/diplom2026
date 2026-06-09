@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import api from '@/services/api'
+import smartService from '@/services/smartService'
 import { useAuthStore } from '@/store/authStore'
 import {
   PaperAirplaneIcon,
@@ -62,6 +63,7 @@ interface UserResult {
   last_name: string
   role: string
   email: string
+  avatar_url?: string | null
 }
 
 /* ─── constants ─── */
@@ -179,6 +181,15 @@ export default function ChatPage() {
     setShowSidebar(false)
     loadMessages(chat.id)
     markRead(chat.id)
+    smartService.recordEvent({
+      event_type: 'open_chat',
+      page_url: `/social/chat/${chat.id}`,
+      metadata: {
+        chat_id: chat.id,
+        chat_type: chat.chat_type,
+        name: chat.name,
+      },
+    }).catch(() => {})
     setChats(prev => prev.map(c => c.id === chat.id ? { ...c, unread_count: 0 } : c))
   }, [loadMessages, markRead])
 
@@ -257,17 +268,20 @@ export default function ChatPage() {
 
   // ── Search users ──────────────────────────────────────────
   useEffect(() => {
-    if (!userSearch.trim()) { setUserResults([]); return }
+    if (!showNewChat) return
     const timer = setTimeout(async () => {
       setSearchingUsers(true)
       try {
-        const data = await api.get<{ items: UserResult[] }>(`/users/?search=${encodeURIComponent(userSearch)}&limit=20`)
+        const url = userSearch.trim()
+          ? `/users/?search=${encodeURIComponent(userSearch.trim())}&limit=20`
+          : '/users/?limit=20'
+        const data = await api.get<{ items: UserResult[] }>(url)
         setUserResults((data.items || []).filter(u => u.id !== myId))
       } catch { setUserResults([]) }
       finally { setSearchingUsers(false) }
-    }, 400)
+    }, userSearch.trim() ? 350 : 0)
     return () => clearTimeout(timer)
-  }, [userSearch, myId])
+  }, [userSearch, myId, showNewChat])
 
   // ── Open private chat ─────────────────────────────────────
   const openChatWith = async (target: UserResult) => {
@@ -278,7 +292,7 @@ export default function ChatPage() {
         id: result.id,
         name: `${target.first_name} ${target.last_name}`,
         chat_type: 'private',
-        other_user: { id: target.id, first_name: target.first_name, last_name: target.last_name },
+        other_user: { id: target.id, first_name: target.first_name, last_name: target.last_name, avatar_url: target.avatar_url },
         last_message: null,
         unread_count: 0, is_muted: false, is_pinned: false, member_count: 0,
       })
@@ -539,7 +553,7 @@ export default function ChatPage() {
                 <div className="relative">
                   <MagnifyingGlassIcon className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input type="text" value={userSearch} onChange={e => setUserSearch(e.target.value)}
-                    placeholder="Введите имя пользователя..."
+                    placeholder="Поиск куратора, одногруппника..."
                     className="w-full pl-9 pr-3 py-2.5 text-sm bg-white dark:bg-dark-200 border border-black dark:border-gray-700 rounded-xl text-black dark:text-white placeholder:text-black focus:outline-none focus:ring-2 focus:ring-primary-500" autoFocus />
                 </div>
 
@@ -550,27 +564,51 @@ export default function ChatPage() {
                   {!searchingUsers && userSearch && userResults.length === 0 && (
                     <p className="text-center text-sm text-black py-4">Пользователи не найдены</p>
                   )}
-                  {!searchingUsers && !userSearch && (
-                    <p className="text-center text-sm text-black py-4">Введите имя для поиска</p>
+                  {!searchingUsers && !userSearch && userResults.length === 0 && (
+                    <p className="text-center text-sm text-black py-4">Контакты пока не найдены</p>
                   )}
                   {userResults.map(u => {
                     const isSelected = selectedMembers.some(m => m.id === u.id)
                     return (
-                      <button key={u.id} onClick={() => newChatMode === 'private' ? openChatWith(u) : toggleMember(u)}
+                      <div key={u.id}
                         className={`w-full flex items-center gap-3 px-3 py-2.5 hover:bg-white dark:hover:bg-dark-200 rounded-xl transition-colors text-left ${isSelected ? 'bg-primary-50 dark:bg-primary-900/10' : ''}`}>
-                        <div className="w-9 h-9 rounded-full bg-accent-100 dark:bg-accent-900/40 text-accent-600 flex items-center justify-center text-xs font-bold flex-shrink-0">
-                          {(u.first_name[0] || '') + (u.last_name[0] || '')}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-black dark:text-white">{u.first_name} {u.last_name}</p>
-                          <p className="text-xs text-gray-500">{u.role} · {u.email}</p>
-                        </div>
-                        {newChatMode === 'group' && (
-                          <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-primary-500 border-primary-500' : 'border-gray-300'}`}>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/users/${u.id}`)}
+                          className="w-9 h-9 rounded-full bg-accent-100 dark:bg-accent-900/40 text-accent-600 flex items-center justify-center text-xs font-bold flex-shrink-0 overflow-hidden"
+                          title="Открыть профиль"
+                        >
+                          {u.avatar_url ? <img src={u.avatar_url} alt="" className="w-full h-full object-cover" /> : (u.first_name[0] || '') + (u.last_name[0] || '')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/users/${u.id}`)}
+                          className="flex-1 min-w-0 text-left"
+                          title="Открыть профиль"
+                        >
+                          <p className="text-sm font-medium text-black dark:text-white" data-no-localize="true">{u.first_name} {u.last_name}</p>
+                          <p className="text-xs text-gray-500" data-no-localize="true">{u.role} · {u.email}</p>
+                        </button>
+                        {newChatMode === 'private' ? (
+                          <button
+                            type="button"
+                            onClick={() => openChatWith(u)}
+                            className="p-2 rounded-xl text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20"
+                            title="Написать"
+                          >
+                            <ChatBubbleLeftRightIcon className="w-5 h-5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => toggleMember(u)}
+                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-primary-500 border-primary-500' : 'border-gray-300'}`}
+                            title={isSelected ? 'Убрать из группы' : 'Добавить в группу'}
+                          >
                             {isSelected && <CheckIcon className="w-3 h-3 text-white" />}
-                          </div>
+                          </button>
                         )}
-                      </button>
+                      </div>
                     )
                   })}
                 </div>
@@ -611,13 +649,13 @@ function ChatListItem({ chat, active, onSelect }: { chat: ChatItem; active: bool
       </div>
       <div className="flex-1 min-w-0 text-left">
         <div className="flex items-center justify-between">
-          <span className={`text-sm truncate ${chat.unread_count > 0 ? 'font-semibold text-gray-900 dark:text-white' : 'font-medium text-gray-700 dark:text-gray-200'} ${active ? 'text-primary-700 dark:text-primary-400' : ''}`}>{chat.name}</span>
+          <span className={`text-sm truncate ${chat.unread_count > 0 ? 'font-semibold text-gray-900 dark:text-white' : 'font-medium text-gray-700 dark:text-gray-200'} ${active ? 'text-primary-700 dark:text-primary-400' : ''}`} data-no-localize="true">{chat.name}</span>
           {chat.last_message && (
             <span className={`text-xs ml-2 flex-shrink-0 ${active ? 'text-primary-500 dark:text-primary-400' : 'text-gray-400'}`}>{fmtTime(chat.last_message.created_at)}</span>
           )}
         </div>
         <p className={`text-xs truncate mt-0.5 ${chat.unread_count > 0 ? 'font-medium text-gray-800 dark:text-gray-300' : 'text-gray-500 dark:text-gray-400'} ${active ? 'text-primary-600/80 dark:text-primary-300/80' : ''}`}>
-          {chat.last_message?.content || 'Нет сообщений'}
+          <span data-no-localize={chat.last_message?.content ? 'true' : undefined}>{chat.last_message?.content || 'Нет сообщений'}</span>
         </p>
       </div>
       {chat.is_muted && (
@@ -652,15 +690,15 @@ function MessageBubble({ msg, myId, onReply, emojiOpen, onToggleEmoji, onReact }
               onClick={() => msg.sender && navigate(`/users/${msg.sender.id}`)}
               className="text-xs font-medium text-gray-500 hover:text-primary-500 dark:text-gray-400 dark:hover:text-primary-400 px-1 cursor-pointer transition-colors"
             >
-              {msg.sender.first_name} {msg.sender.last_name}
+              <span data-no-localize="true">{msg.sender.first_name} {msg.sender.last_name}</span>
             </span>
           )}
 
           {/* Reply preview */}
           {msg.reply_to && (
             <div className={`px-3 py-1.5 rounded-lg border-l-2 text-xs max-w-full ${isMine ? 'bg-primary-50 dark:bg-primary-900/20 border-primary-400' : 'bg-gray-100/80 dark:bg-dark-300 border-gray-400'}`}>
-              <span className={`font-medium ${isMine ? 'text-primary-600 dark:text-primary-400' : 'text-gray-700 dark:text-gray-300'}`}>{msg.reply_to.sender_name}</span>
-              <p className={`truncate ${isMine ? 'text-primary-800 dark:text-primary-100' : 'text-gray-600 dark:text-gray-400'}`}>{msg.reply_to.content}</p>
+              <span className={`font-medium ${isMine ? 'text-primary-600 dark:text-primary-400' : 'text-gray-700 dark:text-gray-300'}`} data-no-localize="true">{msg.reply_to.sender_name}</span>
+              <p className={`truncate ${isMine ? 'text-primary-800 dark:text-primary-100' : 'text-gray-600 dark:text-gray-400'}`} data-no-localize="true">{msg.reply_to.content}</p>
             </div>
           )}
 
@@ -669,7 +707,7 @@ function MessageBubble({ msg, myId, onReply, emojiOpen, onToggleEmoji, onReact }
           <div className={`px-4 py-2.5 text-sm leading-relaxed shadow-sm transition-all ${isMine 
             ? 'bg-gradient-to-br from-primary-500 to-primary-600 text-white rounded-2xl rounded-tr-sm shadow-primary-500/20' 
             : 'bg-white/80 dark:bg-dark-200/80 backdrop-blur-md border border-gray-100 dark:border-white/5 text-gray-900 dark:text-white rounded-2xl rounded-tl-sm'}`}>
-            {msg.content}
+            <span data-no-localize="true">{msg.content}</span>
           </div>
           {/* Hover actions */}
           <div className={`absolute top-1/2 -translate-y-1/2 hidden group-hover:flex items-center gap-0.5 ${isMine ? '-left-16' : '-right-16'}`}>

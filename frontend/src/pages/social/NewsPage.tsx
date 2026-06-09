@@ -16,6 +16,53 @@ interface NewsItem {
   author: { first_name: string; last_name: string } | null
 }
 
+const DEMO_NEWS: NewsItem[] = [
+  {
+    id: -201,
+    title: 'Digital Hub запускает AI Study Week',
+    content: 'На неделе пройдут практические сессии по Python, анализу данных, промпт-инжинирингу и подготовке индивидуального учебного плана.',
+    post_type: 'announcement',
+    tags: ['AI', 'Digital Hub', 'study-week'],
+    cover_image_url: null,
+    is_pinned: true,
+    created_at: '2026-05-17T08:00:00Z',
+    author: { first_name: 'Yassawi', last_name: 'Digital Hub' },
+  },
+  {
+    id: -202,
+    title: 'Открыта регистрация на Smart Campus Challenge',
+    content: 'Студенты могут представить проекты по посещаемости, академическим рискам, чатам групп и цифровому портфолио.',
+    post_type: 'event',
+    tags: ['hackathon', 'smart-campus'],
+    cover_image_url: null,
+    is_pinned: false,
+    created_at: '2026-05-16T12:30:00Z',
+    author: { first_name: 'МКТУ', last_name: 'Новости' },
+  },
+  {
+    id: -203,
+    title: 'Новые материалы по информационной безопасности',
+    content: 'В курсах доступны подборки по политике безопасности, сетевым основам и практическим заданиям для повторения.',
+    post_type: 'news',
+    tags: ['security', 'courses'],
+    cover_image_url: null,
+    is_pinned: false,
+    created_at: '2026-05-15T10:20:00Z',
+    author: { first_name: 'Кафедра', last_name: 'ПИ' },
+  },
+  {
+    id: -204,
+    title: 'Кураторы обновили график консультаций',
+    content: 'Проверьте вкладку общения и напишите куратору напрямую, если нужна помощь по учебному плану или посещаемости.',
+    post_type: 'discussion',
+    tags: ['curator', 'chat'],
+    cover_image_url: null,
+    is_pinned: false,
+    created_at: '2026-05-14T15:00:00Z',
+    author: { first_name: 'Учебный', last_name: 'офис' },
+  },
+]
+
 const categoryColors: Record<string, string> = {
   'news': 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
   'announcement': 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
@@ -37,8 +84,11 @@ export default function NewsPage() {
 
   useEffect(() => {
     api.get<NewsItem[]>('/posts/')
-      .then(r => setNews(r))
-      .catch(() => {})
+      .then(r => {
+        const realNews = Array.isArray(r) ? r : []
+        setNews([...DEMO_NEWS, ...realNews])
+      })
+      .catch(() => setNews(DEMO_NEWS))
       .finally(() => setLoading(false))
   }, [])
 

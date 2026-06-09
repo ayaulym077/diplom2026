@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000", "http://127.0.0.1:5173"]
     
     # AI API ключи - Основной и резервные для OpenRouter
-    OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "your-key-here")
+    OPENROUTER_API_KEY_1: str = ""
     OPENROUTER_API_KEY_2: str = ""  # Резервный ключ 2
     OPENROUTER_API_KEY_3: str = ""  # Резервный ключ 3
     OPENROUTER_API_KEY_4: str = ""  # Резервный ключ 4
@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     OPENROUTER_MODEL: str = "meta-llama/llama-3.3-70b-instruct:free"
     
     # Groq API
-    GROQ_API_KEY = os.getenv("GROQ_API_KEY", "your-key-here")
+    GROQ_API_KEY: str = ""
     GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
     GROQ_MODEL: str = "meta-llama/llama-4-scout-17b-16e-instruct"
     GROQ_MODEL_PRIMARY: str = "meta-llama/llama-4-scout-17b-16e-instruct"
