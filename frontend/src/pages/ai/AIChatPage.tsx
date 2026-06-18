@@ -218,37 +218,37 @@ export default function AIChatPage() {
   }
 
   return (
-    <div className="h-[calc(100vh-5.5rem)] w-full max-w-[1400px] mx-auto rounded-[2rem] bg-white/70 dark:bg-dark-100/60 backdrop-blur-3xl border border-white/60 dark:border-white/10 shadow-[0_8px_40px_rgba(0,0,0,0.06)] dark:shadow-[0_8px_40px_rgba(0,0,0,0.4)] flex overflow-hidden relative -mt-3">
+    <div className="h-[calc(100vh-5.5rem)] w-full max-w-[1400px] mx-auto rounded-[2rem] border border-white/10 bg-[#101216]/85 backdrop-blur-3xl shadow-[0_24px_90px_rgba(0,0,0,0.38)] flex overflow-hidden relative -mt-3">
       {/* Absolute glow effects behind the chat */}
-      <div className="absolute top-0 right-0 w-96 h-96 bg-primary-500/10 blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-96 h-96 bg-secondary-500/10 blur-[100px] pointer-events-none" />
+      <div className="absolute top-0 right-0 w-96 h-96 bg-primary-500/8 blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-0 left-0 w-96 h-96 bg-violet-500/8 blur-[120px] pointer-events-none" />
 
       {/* Sidebar – chat list */}
-      <div className="w-64 lg:w-72 flex-shrink-0 flex flex-col bg-transparent relative z-10 border-r border-gray-200/50 dark:border-white/5">
+      <div className="w-64 lg:w-72 flex-shrink-0 flex flex-col bg-white/[0.015] relative z-10 border-r border-white/10">
         <div className="p-5">
           <button
             onClick={handleNewChat}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3.5 bg-gradient-to-r from-primary-500 to-secondary-500 hover:scale-[1.02] text-white rounded-2xl shadow-md font-bold transition-all duration-300"
+            className="w-full flex items-center justify-center gap-2 px-4 py-3.5 border border-primary-300/25 bg-primary-400/10 hover:bg-primary-400/15 text-white rounded-2xl font-bold transition-all duration-300"
           >
             <PlusIcon className="w-5 h-5 flex-shrink-0" /> <span className="tracking-wide">Новый чат</span>
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-3 space-y-1.5 hide-scrollbar">
           {isLoadingChats ? (
-            <div className="text-center py-8 text-black dark:text-gray-400 text-sm">Загрузка...</div>
+            <div className="text-center py-8 text-gray-500 text-sm">Загрузка...</div>
           ) : chats.length === 0 ? (
-            <div className="text-center py-8 text-black dark:text-gray-400 text-sm">Нет чатов</div>
+            <div className="text-center py-8 text-gray-500 text-sm">Нет чатов</div>
           ) : (
             chats.map((chat) => (
               <div
                 key={chat.id}
                 onClick={() => setActiveChat(chat.id)}
-                className={`group flex items-center gap-3 px-3 py-3 rounded-2xl cursor-pointer transition-all duration-300 ${activeChat === chat.id
-                    ? 'bg-white shadow-sm dark:bg-white/10 text-primary-600 dark:text-white'
-                    : 'hover:bg-white/50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-400'
+                className={`group flex items-center gap-3 px-3 py-3 rounded-2xl cursor-pointer border transition-all duration-300 ${activeChat === chat.id
+                    ? 'bg-white/[0.08] text-white border-white/10'
+                    : 'hover:bg-white/[0.045] text-gray-400 border-transparent'
                   }`}
               >
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${activeChat === chat.id ? 'bg-primary-50 dark:bg-primary-500/20 text-primary-600' : 'bg-gray-100 dark:bg-white/5 text-gray-400 dark:text-gray-500'}`}>
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${activeChat === chat.id ? 'bg-primary-500/20 text-primary-200' : 'bg-white/5 text-gray-500'}`}>
                   <ChatBubbleLeftRightIcon className="w-4 h-4" />
                 </div>
                 <span className="text-[13px] font-semibold truncate flex-1 leading-none">{chat.title}</span>
@@ -263,7 +263,7 @@ export default function AIChatPage() {
           )}
         </div>
         <div className="p-5 mt-auto">
-          <div className="flex items-center gap-3 px-3 py-2 bg-white/40 dark:bg-black/20 rounded-xl text-[11px] uppercase tracking-widest text-gray-500 dark:text-gray-400 font-bold backdrop-blur-sm">
+          <div className="flex items-center gap-3 px-3 py-2 bg-white/[0.035] rounded-xl text-[11px] uppercase tracking-widest text-gray-400 font-bold backdrop-blur-sm">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
@@ -274,9 +274,9 @@ export default function AIChatPage() {
       </div>
 
       {/* Main chat area */}
-      <div className="flex-1 flex flex-col relative z-10 bg-white/30 dark:bg-black/10">
+      <div className="flex-1 flex flex-col relative z-10 bg-black/10">
         {/* Chat header */}
-        <div className="px-8 py-5 flex items-center justify-between flex-shrink-0 backdrop-blur-md bg-white/40 dark:bg-dark-100/40 border-b border-gray-200/50 dark:border-white/5">
+        <div className="px-8 py-5 flex items-center justify-between flex-shrink-0 backdrop-blur-md bg-white/[0.025] border-b border-white/10">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary-500 to-secondary-500 flex items-center justify-center shadow-lg shadow-primary-500/20">
               <SparklesIcon className="w-6 h-6 text-white" />
@@ -290,7 +290,7 @@ export default function AIChatPage() {
             onClick={() => setShowContext(!showContext)}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${showContext || contextText
                 ? 'bg-primary-50 dark:bg-primary-500/20 text-primary-600 dark:text-primary-300 ring-1 ring-primary-500/30'
-                : 'bg-white/60 dark:bg-dark-200/50 text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-dark-200 shadow-sm'
+                : 'border border-white/10 bg-white/[0.035] text-gray-300 hover:bg-white/[0.06]'
               }`}
             title="Мой контекст (оценки, предметы, план)"
           >
@@ -307,14 +307,14 @@ export default function AIChatPage() {
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              className="border-b border-white/40 dark:border-white/5 overflow-hidden backdrop-blur-md bg-white/60 dark:bg-dark-200/60"
+              className="border-b border-white/10 overflow-hidden backdrop-blur-md bg-white/[0.035]"
             >
               <div className="p-6">
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-sm font-bold text-gray-800 dark:text-gray-200 tracking-wide uppercase">
                     📋 Настройки контекста
                   </p>
-                  <button onClick={() => setShowContext(false)} className="p-1.5 hover:bg-gray-200 dark:hover:bg-white/10 rounded-lg transition-colors">
+                  <button onClick={() => setShowContext(false)} className="p-1.5 hover:bg-white/10 rounded-lg transition-colors">
                     <XMarkIcon className="w-5 h-5 text-gray-500" />
                   </button>
                 </div>
@@ -329,7 +329,7 @@ export default function AIChatPage() {
                   placeholder={isTeacher
                     ? "Пример:\nМои предметы: Программирование, Базы данных\nГруппа ИС-22-1: 25 студентов, средний GPA 3.2\nОтстающие: Иванов (2.1), Петров (2.4)\nЦель: улучшить успеваемость группы..."
                     : "Пример:\nМои предметы: Программирование (5), Математика (3), Английский (4)\nГруппа: ИС-22-1\nТекущий семестр: 4\nЦель: сдать экзамен по математике на 4..."}
-                  className="w-full h-32 resize-none rounded-2xl border border-gray-200 dark:border-white/10 bg-white/50 dark:bg-black/20 text-[13px] text-gray-900 dark:text-gray-100 p-4 focus:outline-none focus:ring-2 focus:ring-primary-500 placeholder:text-gray-400 dark:placeholder:text-gray-600 shadow-inner-sm"
+                  className="w-full h-32 resize-none rounded-2xl border border-white/10 bg-black/25 text-[13px] text-gray-100 p-4 focus:outline-none focus:ring-2 focus:ring-primary-500/40 placeholder:text-gray-600 shadow-inner-sm"
                 />
                 {contextText && (
                   <button
@@ -362,7 +362,7 @@ export default function AIChatPage() {
                 className={`max-w-[85%] sm:max-w-[80%] lg:max-w-[75%] rounded-2xl px-5 py-3.5 shadow-sm 
                   ${message.role === 'user'
                     ? 'bg-gradient-to-br from-primary-500 to-primary-600 text-white rounded-tr-sm shadow-md shadow-primary-500/20'
-                    : 'bg-white/90 dark:bg-dark-200/90 backdrop-blur-md text-gray-900 dark:text-gray-100 rounded-tl-sm border border-gray-200/50 dark:border-white/5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.3)]'
+                    : 'bg-white/[0.045] backdrop-blur-md text-gray-100 rounded-tl-sm border border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.22)]'
                   }`}
               >
                 {message.role === 'assistant' ? (
@@ -390,7 +390,7 @@ export default function AIChatPage() {
               <div className="w-10 h-10 rounded-[1rem] bg-gradient-to-br from-primary-500 to-secondary-500 flex items-center justify-center flex-shrink-0 mt-1 shadow-md shadow-primary-500/20">
                 <SparklesIcon className="w-5 h-5 text-white" />
               </div>
-              <div className="bg-white dark:bg-dark-100/90 backdrop-blur-md rounded-[1.8rem] rounded-tl-lg px-6 py-4 shadow-[0_4px_20px_rgba(0,0,0,0.03)] border border-gray-200/50 dark:border-white/5">
+              <div className="bg-white/[0.045] backdrop-blur-md rounded-[1.8rem] rounded-tl-lg px-6 py-4 shadow-[0_4px_20px_rgba(0,0,0,0.22)] border border-white/10">
                 <div className="flex gap-1.5 items-center h-5">
                   {[0, 1, 2].map((i) => (
                     <motion.div key={i} animate={{ y: [0, -4, 0], opacity: [0.5, 1, 0.5] }} transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.2 }}
@@ -404,7 +404,7 @@ export default function AIChatPage() {
         </div>
 
         {/* Quick prompts & Input area */}
-        <div className="px-6 lg:px-12 pb-6 pt-4 flex-shrink-0">
+        <div className="px-6 lg:px-12 pb-6 pt-4 flex-shrink-0 border-t border-white/10 bg-white/[0.018]">
           {/* Quick prompts */}
           {messages.length <= 1 && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
@@ -412,9 +412,9 @@ export default function AIChatPage() {
                 <button
                   key={qp.id}
                   onClick={() => handleQuickPrompt(qp.prompt)}
-                  className={`flex items-center gap-3 p-3 lg:p-4 rounded-2xl text-[13px] font-bold transition-all hover:scale-[1.02] shadow-sm hover:shadow-md ${qp.color}`}
+                  className="flex items-center gap-3 p-3 lg:p-4 rounded-2xl border border-white/10 bg-white/[0.035] text-[13px] font-bold text-gray-100 transition-all hover:-translate-y-0.5 hover:bg-white/[0.06]"
                 >
-                  <div className="p-2 rounded-xl bg-white/50 dark:bg-black/20 flex-shrink-0">
+                  <div className="p-2 rounded-xl bg-black/20 flex-shrink-0 text-primary-300">
                     <qp.icon className="w-5 h-5" />
                   </div>
                   <span className="text-left leading-tight text-gray-800 dark:text-gray-200">{qp.name}</span>
@@ -425,7 +425,7 @@ export default function AIChatPage() {
 
           {/* Input container */}
           <div className="relative max-w-4xl mx-auto">
-            <form onSubmit={handleSubmit} className="flex gap-3 items-end bg-white/90 dark:bg-dark-200/90 backdrop-blur-2xl border border-gray-200 shadow-[0_4px_30px_rgba(0,0,0,0.06)] dark:shadow-[0_4px_30px_rgba(0,0,0,0.5)] dark:border-white/10 rounded-[2rem] p-2.5 pl-6 transition-all focus-within:ring-2 focus-within:ring-primary-500/50">
+            <form onSubmit={handleSubmit} className="flex gap-3 items-end bg-black/25 backdrop-blur-2xl border border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.45)] rounded-[2rem] p-2.5 pl-6 transition-all focus-within:ring-2 focus-within:ring-primary-500/35">
               <textarea
                 ref={inputRef}
                 value={input}
@@ -433,12 +433,12 @@ export default function AIChatPage() {
                 onKeyDown={handleKeyDown}
                 placeholder="Спросить о чем угодно... (Enter)"
                 rows={1}
-                className="flex-1 py-3.5 resize-none bg-transparent text-[15px] text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none font-medium min-h-[50px] scrollbar-hide"
+                className="flex-1 py-3.5 resize-none bg-transparent text-[15px] text-white placeholder:text-gray-500 focus:outline-none font-medium min-h-[50px] scrollbar-hide"
               />
               <button
                 type="submit"
                 disabled={!input.trim() || isTyping}
-                className="w-12 h-12 mb-0.5 flex items-center justify-center rounded-[1.3rem] bg-gray-900 hover:bg-black dark:bg-white dark:hover:bg-gray-100 disabled:opacity-30 disabled:hover:scale-100 hover:scale-105 shadow-md shadow-black/10 dark:shadow-white/10 dark:text-black text-white transition-all flex-shrink-0"
+                className="w-12 h-12 mb-0.5 flex items-center justify-center rounded-[1.3rem] border border-primary-300/25 bg-primary-400/15 hover:bg-primary-400/25 disabled:opacity-30 disabled:hover:scale-100 hover:scale-105 text-white transition-all flex-shrink-0"
               >
                 <PaperAirplaneIcon className="w-5 h-5 -ml-0.5" />
               </button>

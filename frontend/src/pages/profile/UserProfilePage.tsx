@@ -4,7 +4,9 @@ import { motion } from 'framer-motion'
 import { toast } from 'react-hot-toast'
 import api from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
-import { ProfileAvatarImage, ProfileBannerImage } from '@/components/profile/ProfileVisuals'
+import { EduAILoader } from '@/components/ui'
+import { ProfileAvatarImage } from '@/components/profile/ProfileVisuals'
+import { buildProfileShowcase, type ShowcaseExperience } from '@/utils/profileShowcase'
 import {
   UserIcon,
   ArrowLeftIcon,
@@ -14,6 +16,11 @@ import {
   ClockIcon,
   RectangleStackIcon,
   PencilSquareIcon,
+  StarIcon,
+  TrophyIcon,
+  CodeBracketIcon,
+  BriefcaseIcon,
+  LinkIcon,
 } from '@heroicons/react/24/outline'
 import { CheckBadgeIcon as CheckBadgeSolid } from '@heroicons/react/24/solid'
 
@@ -110,50 +117,6 @@ function formatDateTime(value?: string | null) {
   })
 }
 
-function pageLabel(path?: string | null) {
-  if (!path) return 'Платформа EduAI'
-
-  const labels: Array<[string, string]> = [
-    ['/dashboard', 'Дашборд'],
-    ['/profile', 'Профиль'],
-    ['/social/chat', 'Сообщения'],
-    ['/social/posts', 'Лента'],
-    ['/education/grades', 'Оценки'],
-    ['/education/schedule', 'Расписание'],
-    ['/education/courses', 'Курсы'],
-    ['/smart/graph', 'Граф знаний'],
-    ['/smart/cognitive', 'Когнитивный модуль'],
-    ['/ai/chat', 'AI-чат'],
-    ['/teacher/students', 'Студенты'],
-  ]
-
-  const match = labels.find(([prefix]) => path.startsWith(prefix))
-  return match ? match[1] : path
-}
-
-function activityTitle(item: ActivityItem) {
-  if (item.type === 'post') return 'Опубликовал запись'
-
-  const eventType = item.title
-  if (eventType === 'page_view') return `Открыл страницу «${pageLabel(item.page_url)}»`
-  if (eventType === 'open_chat') return 'Открыл чат'
-  if (eventType === 'frontend_error') return 'Произошла ошибка интерфейса'
-  if (eventType === 'frontend_rejection') return 'Система поймала ошибку запроса'
-  return `Активность: ${eventType}`
-}
-
-function activityDescription(item: ActivityItem) {
-  if (item.type === 'post') {
-    return item.description || 'Пост без описания'
-  }
-
-  if (item.page_url) {
-    return `Раздел: ${pageLabel(item.page_url)}`
-  }
-
-  return item.description || 'Системное событие'
-}
-
 function normalizeProfileError(message?: string) {
   if (!message) return 'Не удалось загрузить социальный профиль'
   if (message === 'Not Found') return 'Маршрут social-profile не найден на backend. Перезапустите сервер.'
@@ -162,14 +125,14 @@ function normalizeProfileError(message?: string) {
 
 function InfoRow({ label, value, icon: Icon }: { label: string; value: string; icon: ComponentType<{ className?: string }> }) {
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+    <div className="rounded-2xl border border-slate-200/70 bg-white/70 px-3.5 py-3 dark:border-white/10 dark:bg-white/[0.035]">
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 rounded-xl bg-slate-100 p-2 dark:bg-white/10">
+        <div className="mt-0.5 rounded-xl bg-slate-100 p-2 dark:bg-white/8">
           <Icon className="h-4 w-4 text-primary-500" />
         </div>
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">{label}</p>
-          <p className="mt-1 break-words text-sm font-medium text-slate-900 dark:text-white" data-no-localize="true">{value}</p>
+          <p className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">{label}</p>
+          <p className="mt-1 break-words text-sm font-semibold leading-snug text-slate-900 dark:text-white" data-no-localize="true">{value}</p>
         </div>
       </div>
     </div>
@@ -178,18 +141,33 @@ function InfoRow({ label, value, icon: Icon }: { label: string; value: string; i
 
 function ProfileInfoField({ label, value }: { label: string; value: string }) {
   const valueWrapClass = label === 'Email' ? 'break-all' : 'break-words'
+  const valueSizeClass = label === 'Email' ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
 
   return (
-    <div className="min-h-[90px]">
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">{label}</p>
+    <div className="min-h-[64px] rounded-2xl border border-slate-200/70 bg-slate-50/60 px-4 py-3 dark:border-white/10 dark:bg-white/[0.035]">
+      <p className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">{label}</p>
       <p
-        className={`mt-2 ${valueWrapClass} text-base font-semibold leading-tight text-slate-900 dark:text-white sm:text-[1.9rem]`}
+        className={`mt-2 ${valueWrapClass} ${valueSizeClass} font-semibold leading-snug text-slate-900 dark:text-white`}
         data-no-localize="true"
       >
         {value}
       </p>
     </div>
   )
+}
+
+function typeIcon(type: ShowcaseExperience['type']) {
+  if (type === 'education') return <AcademicCapIcon className="h-4 w-4" />
+  if (type === 'work') return <BriefcaseIcon className="h-4 w-4" />
+  if (type === 'achievement') return <TrophyIcon className="h-4 w-4" />
+  return <CodeBracketIcon className="h-4 w-4" />
+}
+
+function typeColor(type: ShowcaseExperience['type']) {
+  if (type === 'education') return 'bg-blue-500/10 text-blue-500'
+  if (type === 'work') return 'bg-purple-500/10 text-purple-500'
+  if (type === 'achievement') return 'bg-amber-500/10 text-amber-500'
+  return 'bg-slate-500/10 text-slate-500'
 }
 
 export default function UserProfilePage() {
@@ -242,7 +220,6 @@ export default function UserProfilePage() {
     if (!profile) return []
 
     const rows = [
-      { label: 'Email', value: profile.user.email || '—' },
       { label: 'Локация', value: 'Туркестан, Казахстан' },
       { label: 'В системе с', value: formatDate(profile.user.created_at) },
       {
@@ -271,18 +248,12 @@ export default function UserProfilePage() {
     return rows
   }, [profile])
 
-  const infoRowPairs = useMemo<ProfileInfoItem[][]>(() => {
-    const pairs: ProfileInfoItem[][] = []
-    for (let index = 0; index < infoRows.length; index += 2) {
-      pairs.push(infoRows.slice(index, index + 2))
-    }
-    return pairs
-  }, [infoRows])
+  const showcase = useMemo(() => profile ? buildProfileShowcase(profile.user) : null, [profile])
 
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-primary-500" />
+        <EduAILoader label="EduAI загружает профиль" />
       </div>
     )
   }
@@ -306,26 +277,36 @@ export default function UserProfilePage() {
 
   const { user, stats, recent_activities: recentActivities } = profile
   const fullName = `${user.first_name} ${user.last_name}`.trim()
+  const publicActivities = recentActivities.filter((item) => item.type === 'post').slice(0, 3)
+  const publicStats = [
+    { label: 'Посты', value: String(stats.posts_count), icon: PencilSquareIcon },
+    { label: 'Проекты', value: String(showcase?.projects.length ?? 0), icon: CodeBracketIcon },
+    { label: 'Сертификаты', value: String(showcase?.certs.length ?? 0), icon: TrophyIcon },
+  ]
 
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-6xl space-y-6 pb-10">
+    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-7xl space-y-6 pb-10">
       <button onClick={() => navigate(-1)} className="flex w-fit items-center gap-2 rounded-xl bg-white/70 px-4 py-2.5 text-sm font-semibold text-gray-500 shadow-sm transition-all hover:text-primary-500 hover:shadow-md dark:bg-dark-100/70">
         <ArrowLeftIcon className="h-4.5 w-4.5" /> Назад
       </button>
 
-      <div className="overflow-hidden rounded-[2rem] border border-white/60 bg-white/80 shadow-sm dark:border-white/10 dark:bg-dark-100/80">
-        <div className="relative h-48 overflow-hidden bg-slate-100 dark:bg-slate-900">
-          <ProfileBannerImage src={user.banner_url} alt="Cover" className="absolute inset-0 h-full w-full object-cover" />
+      <div className="overflow-hidden rounded-3xl border border-white/60 bg-white/80 shadow-sm dark:border-white/10 dark:bg-[#151820]/90">
+        <div className="relative h-32 overflow-hidden bg-slate-100 dark:bg-[#0f141c]">
+          {user.banner_url ? (
+            <img src={user.banner_url} alt="" className="absolute inset-0 h-full w-full object-cover" data-no-localize="true" />
+          ) : (
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_18%,rgba(14,165,233,0.18),transparent_32%),linear-gradient(135deg,rgba(15,23,42,0.95),rgba(20,83,45,0.28),rgba(15,23,42,0.92))]" />
+          )}
         </div>
 
-        <div className="relative z-10 -mt-14 grid gap-6 p-5 sm:p-7 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <div className="rounded-3xl border border-slate-200 bg-white p-3 shadow-lg dark:border-white/10 dark:bg-dark-100">
-            <div className="aspect-[4/5] overflow-hidden rounded-2xl">
+        <div className="relative z-10 -mt-10 grid gap-6 p-5 sm:p-7 lg:grid-cols-[220px_minmax(0,1fr)]">
+          <div className="rounded-3xl border border-slate-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-[#171b24]">
+            <div className="aspect-[3/4] overflow-hidden rounded-2xl">
               <ProfileAvatarImage src={user.avatar_url} alt={fullName} className="h-full w-full object-cover" />
             </div>
             <div className="pt-4">
               <div className="flex items-start gap-2" data-no-localize="true">
-                <h1 className="min-w-0 flex-1 text-2xl font-black leading-tight text-black dark:text-white">{fullName}</h1>
+                <h1 className="min-w-0 flex-1 text-xl font-extrabold leading-tight text-black dark:text-white">{fullName}</h1>
                 <CheckBadgeSolid className="mt-0.5 h-5 w-5 flex-shrink-0 text-emerald-500" />
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -352,14 +333,9 @@ export default function UserProfilePage() {
                   </p>
                 </div>
 
-                <div className="divide-y divide-slate-200/80 dark:divide-white/10">
-                  {infoRowPairs.map((pair, pairIndex) => (
-                    <div key={`${pair[0]?.label || pairIndex}-${pairIndex}`} className="grid gap-x-8 gap-y-4 py-4 md:grid-cols-2">
-                      {pair.map((item) => (
-                        <ProfileInfoField key={item.label} label={item.label} value={item.value} />
-                      ))}
-                      {pair.length < 2 && <div className="hidden md:block" aria-hidden="true" />}
-                    </div>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {infoRows.map((item) => (
+                    <ProfileInfoField key={item.label} label={item.label} value={item.value} />
                   ))}
                 </div>
               </div>
@@ -381,7 +357,7 @@ export default function UserProfilePage() {
                 </button>
 
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 dark:border-white/10 dark:bg-white/[0.04]">
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Последний вход</p>
+                  <p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Последний вход</p>
                   <p className="mt-2 text-sm font-medium text-slate-900 dark:text-white">{formatDateTime(user.last_seen)}</p>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Время обновляется по реальной активности пользователя в EduAI.</p>
                 </div>
@@ -400,9 +376,9 @@ export default function UserProfilePage() {
             </h2>
             <div className="space-y-3">
               <InfoRow label="Посты" value={String(stats.posts_count)} icon={PencilSquareIcon} />
-              <InfoRow label="Сообщения" value={String(stats.messages_count)} icon={ChatBubbleLeftRightIcon} />
-              <InfoRow label="Чаты" value={String(stats.chats_count)} icon={RectangleStackIcon} />
               <InfoRow label="Активность за 14 дней" value={String(stats.activity_count_14d)} icon={ClockIcon} />
+              {profile.group && <InfoRow label="Группа" value={profile.group.name} icon={RectangleStackIcon} />}
+              {profile.student_profile?.current_course && <InfoRow label="Курс" value={String(profile.student_profile.current_course)} icon={AcademicCapIcon} />}
             </div>
           </div>
         </div>
@@ -410,26 +386,27 @@ export default function UserProfilePage() {
         <div className="rounded-3xl border border-white/60 bg-white/70 p-5 shadow-sm dark:border-white/10 dark:bg-dark-100/70">
           <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-900 dark:text-white">
             <ClockIcon className="h-5 w-5 text-amber-500" />
-            Недавние активности
+            Публичная активность
           </h2>
 
-          {recentActivities.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 dark:border-white/10 dark:text-slate-400">
-              Пока нет записанной активности для отображения.
+          <div className="grid gap-3 sm:grid-cols-3">
+            {publicStats.map((item) => (
+              <InfoRow key={item.label} label={item.label} value={item.value} icon={item.icon} />
+            ))}
+          </div>
+
+          {publicActivities.length === 0 ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-slate-200 p-6 text-sm leading-relaxed text-slate-500 dark:border-white/10 dark:text-slate-400">
+              Публичных записей пока нет. Служебные действия вроде открытия страниц и чатов скрыты из профиля.
             </div>
           ) : (
-            <div className="space-y-3">
-              {recentActivities.map((item, index) => (
+            <div className="mt-4 space-y-3">
+              {publicActivities.map((item, index) => (
                 <div key={`${item.type}-${item.created_at || index}`} className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 dark:border-white/10 dark:bg-white/[0.04]">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 dark:text-white">{activityTitle(item)}</p>
-                      <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{activityDescription(item)}</p>
-                      {item.page_url && (
-                        <p className="mt-2 text-xs font-medium text-primary-600 dark:text-primary-300">
-                          Раздел: {pageLabel(item.page_url)}
-                        </p>
-                      )}
+                      <p className="text-sm font-bold text-slate-900 dark:text-white">Публикация</p>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{item.description || 'Запись без описания'}</p>
                     </div>
                     <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-500 dark:bg-white/10 dark:text-slate-300">
                       {formatDateTime(item.created_at)}
@@ -441,6 +418,113 @@ export default function UserProfilePage() {
           )}
         </div>
       </div>
+
+      {showcase && (
+        <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <div className="space-y-5">
+            <div className="rounded-3xl border border-white/60 bg-white/70 p-5 shadow-sm dark:border-white/10 dark:bg-dark-100/70">
+              <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-900 dark:text-white">
+                <StarIcon className="h-5 w-5 text-orange-500" />
+                Навыки
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {showcase.skills.map(skill => (
+                  <span
+                    key={skill.id}
+                    className="inline-flex items-center gap-2 rounded-xl border border-primary-500/30 bg-primary-500/10 px-3 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300"
+                  >
+                    {skill.name}
+                    <span className="rounded-lg bg-white/70 px-2 py-0.5 text-xs text-slate-500 dark:bg-white/10 dark:text-slate-300">
+                      {skill.endorsements}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-white/60 bg-white/70 p-5 shadow-sm dark:border-white/10 dark:bg-dark-100/70">
+              <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-900 dark:text-white">
+                <TrophyIcon className="h-5 w-5 text-amber-500" />
+                Сертификаты
+              </h2>
+              <div className="space-y-3">
+                {showcase.certs.map(cert => (
+                  <div key={cert.id} className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-bold text-slate-900 dark:text-white">{cert.title}</p>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{cert.issuer} · {cert.date}</p>
+                      </div>
+                      {cert.verified && <CheckBadgeSolid className="h-5 w-5 shrink-0 text-emerald-500" />}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-5">
+            <div className="rounded-3xl border border-white/60 bg-white/70 p-5 shadow-sm dark:border-white/10 dark:bg-dark-100/70">
+              <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-900 dark:text-white">
+                <CodeBracketIcon className="h-5 w-5 text-primary-500" />
+                Портфолио проектов
+              </h2>
+              <div className="grid gap-4 md:grid-cols-2">
+                {showcase.projects.map(project => (
+                  <div key={project.id} className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="break-words text-base font-bold text-slate-900 dark:text-white">{project.title}</p>
+                        {project.endorsed && (
+                          <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-500">
+                            <CheckBadgeSolid className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">Одобрено: {project.endorsedBy}</span>
+                          </p>
+                        )}
+                      </div>
+                      {project.link && (
+                        <a href={project.link} target="_blank" rel="noopener noreferrer" className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white hover:text-primary-500 dark:hover:bg-white/10">
+                          <LinkIcon className="h-4 w-4" />
+                        </a>
+                      )}
+                    </div>
+                    <p className="mt-3 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{project.description}</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {project.tags.map(tag => (
+                        <span key={tag} className="rounded-lg bg-primary-500/10 px-2 py-1 text-xs font-semibold text-primary-500">{tag}</span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-white/60 bg-white/70 p-5 shadow-sm dark:border-white/10 dark:bg-dark-100/70">
+              <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-900 dark:text-white">
+                <BriefcaseIcon className="h-5 w-5 text-purple-500" />
+                Опыт и достижения
+              </h2>
+              <div className="space-y-4">
+                {showcase.experiences.map((exp, index) => (
+                  <div key={exp.id} className="grid grid-cols-[32px_minmax(0,1fr)] gap-4">
+                    <div className="flex flex-col items-center">
+                      <div className={`flex h-8 w-8 items-center justify-center rounded-xl ${typeColor(exp.type)}`}>
+                        {typeIcon(exp.type)}
+                      </div>
+                      {index < showcase.experiences.length - 1 && <div className="mt-2 min-h-5 flex-1 border-l border-slate-200 dark:border-white/10" />}
+                    </div>
+                    <div className="min-w-0 pb-2">
+                      <p className="break-words text-sm font-bold text-slate-900 dark:text-white">{exp.title}</p>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{exp.organization} · {exp.period}</p>
+                      <p className="mt-2 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{exp.description}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </motion.div>
   )
 }

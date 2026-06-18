@@ -96,6 +96,36 @@ function groupReactions(reactions: Reaction[]): { emoji: string; count: number; 
   return Object.entries(map).map(([emoji, userIds]) => ({ emoji, count: userIds.length, userIds }))
 }
 
+function normalizeMessage(raw: unknown, myId?: number, fallback?: Partial<MessageItem>): MessageItem | null {
+  const item = raw && typeof raw === 'object' ? raw as Record<string, any> : {}
+  const content = typeof item.content === 'string' ? item.content : fallback?.content
+  if (!content) return null
+  const id = Number(item.id ?? fallback?.id ?? Date.now())
+  const sender = (item.sender ?? fallback?.sender ?? null) as MessageItem['sender']
+  return {
+    id: Number.isFinite(id) ? id : Date.now(),
+    content,
+    message_type: typeof item.message_type === 'string' ? item.message_type : fallback?.message_type ?? 'text',
+    created_at: typeof item.created_at === 'string' ? item.created_at : fallback?.created_at ?? new Date().toISOString(),
+    is_mine: typeof item.is_mine === 'boolean'
+      ? item.is_mine
+      : sender?.id != null
+        ? sender.id === myId
+        : fallback?.is_mine ?? false,
+    is_edited: Boolean(item.is_edited ?? fallback?.is_edited ?? false),
+    reply_to: (item.reply_to ?? fallback?.reply_to ?? null) as ReplyTo | null,
+    reactions: Array.isArray(item.reactions) ? item.reactions as Reaction[] : fallback?.reactions ?? [],
+    read_by_count: Number(item.read_by_count ?? fallback?.read_by_count ?? 0),
+    sender,
+  }
+}
+
+function normalizeMessages(data: unknown, myId?: number) {
+  return (Array.isArray(data) ? data : [])
+    .map(item => normalizeMessage(item, myId))
+    .filter((item): item is MessageItem => Boolean(item))
+}
+
 /* ═══ MAIN COMPONENT ═══ */
 export default function ChatPage() {
   const { user } = useAuthStore()
@@ -159,16 +189,18 @@ export default function ChatPage() {
     if (!silent) setLoadingMsgs(true)
     try {
       const data = await api.get<MessageItem[]>(`/chat/${chatId}/messages/enhanced?limit=100`)
-      setMessages(Array.isArray(data) ? data : [])
+      const normalized = normalizeMessages(data, myId)
+      setMessages(prev => silent && normalized.length === 0 ? prev : normalized)
     } catch {
       try {
         const data = await api.get<any[]>(`/chat/${chatId}/messages`)
-        setMessages((Array.isArray(data) ? data : []).map(m => ({ ...m, message_type: 'text', reply_to: null, reactions: [], read_by_count: 0, is_edited: false })))
+        const normalized = normalizeMessages(data, myId)
+        setMessages(prev => silent && normalized.length === 0 ? prev : normalized)
       } catch { if (!silent) setMessages([]) }
     } finally {
       if (!silent) setLoadingMsgs(false)
     }
-  }, [])
+  }, [myId])
 
   // Mark read
   const markRead = useCallback(async (chatId: number) => {
@@ -223,19 +255,36 @@ export default function ChatPage() {
     const text = input.trim()
     setInput('')
     const replyId = replyTo?.id ?? null
+    const replyPreview = replyTo
     setReplyTo(null)
+    const tempId = -Date.now()
+    const optimistic = normalizeMessage({
+      id: tempId,
+      content: text,
+      message_type: 'text',
+      created_at: new Date().toISOString(),
+      is_mine: true,
+      reply_to: replyPreview,
+      reactions: [],
+      read_by_count: 0,
+    }, myId)
+    if (optimistic) setMessages(prev => [...prev, optimistic])
     try {
       const msg = await api.post<MessageItem>(`/chat/${activeChat.id}/messages/enhanced`, {
         content: text,
         message_type: 'text',
         reply_to_id: replyId,
       })
-      setMessages(prev => [...prev, msg])
+      const normalized = normalizeMessage(msg, myId, optimistic ?? undefined)
+      if (normalized) {
+        setMessages(prev => prev.map(item => item.id === tempId ? normalized : item))
+      }
       setChats(prev => prev.map(c => c.id === activeChat.id
         ? { ...c, last_message: { content: text, created_at: new Date().toISOString(), sender_id: myId || 0 } }
         : c
       ))
     } catch {
+      setMessages(prev => prev.filter(item => item.id !== tempId))
       setInput(text)
     } finally {
       setSending(false)

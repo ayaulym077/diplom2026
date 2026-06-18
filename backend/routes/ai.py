@@ -155,49 +155,92 @@ def _build_fallback_plan_payload(
 
     resource_urls = [course.get("url") for course in available_courses if course.get("url")]
     steps: List[Dict[str, Any]] = []
-    deadline_day = 3
+    deadline_day = 2
+    max_plan_day = max(7, duration_weeks * 7)
 
-    for topic in focus_topics[:4]:
+    for topic_index, topic in enumerate(focus_topics[:4], start=1):
         label = topic["topic"]
         subject_name = topic["subject"]
         current_average = round(topic.get("average", 0), 1)
+        target_average = min(85, max(70, round(current_average + 15, 1)))
         week_number = topic.get("week_number") or topic.get("order_num")
         week_text = f" (неделя {week_number})" if week_number else ""
-        resource_url = resource_urls[0] if resource_urls else None
+        resource_url = resource_urls[(topic_index - 1) % len(resource_urls)] if resource_urls else None
+        resources = [resource_url] if resource_url else []
 
-        steps.append(
+        route_steps = [
             {
-                "order": len(steps) + 1,
-                "title": f"Повторить тему{week_text}: {label}",
+                "title": f"Микроурок по теме{week_text}: {label}",
                 "description": (
-                    f"Разберите тему «{label}» по предмету «{subject_name}»{week_text} и законспектируйте "
-                    f"основные определения, правила и типовые ошибки. Текущий средний балл по теме: {current_average}."
+                    f"За 30-40 минут разберите тему «{label}» по предмету «{subject_name}»{week_text}: "
+                    f"3 ключевых правила, 2 типовые ошибки и один короткий пример. Сейчас средний балл {current_average}; "
+                    f"этот шаг закрывает пробел в понимании перед практикой."
                 ),
                 "action_type": "review",
-                "duration_minutes": 60,
-                "resources": [resource_url] if resource_url else [],
-                "success_criteria": f"Понимать базовые правила по теме «{label}» и объяснять ошибки из прошлых работ.",
-                "deadline_day": deadline_day,
-            }
-        )
-        deadline_day += 3
-
-        steps.append(
+                "duration_minutes": 40,
+                "success_criteria": f"Объяснить тему «{label}» своими словами и назвать минимум 2 ошибки, которые раньше снижали балл.",
+                "gap": 1,
+            },
             {
-                "order": len(steps) + 1,
                 "title": f"Практика по теме{week_text}: {label}",
                 "description": (
-                    f"Выполните не менее 10 практических заданий по теме «{label}» для предмета «{subject_name}» "
-                    f"и отдельно разберите ошибки, из-за которых снизилась оценка на этой неделе."
+                    f"Выполните 8-12 заданий по теме «{label}» для предмета «{subject_name}» и пометьте каждую ошибку причиной: "
+                    f"непонятое правило, невнимательность или нехватка практики."
                 ),
                 "action_type": "practice",
-                "duration_minutes": 90,
-                "resources": [resource_url] if resource_url else [],
-                "success_criteria": f"Стабильно решать задания по теме «{label}» без подсказок.",
-                "deadline_day": deadline_day,
-            }
-        )
-        deadline_day += 4
+                "duration_minutes": 70,
+                "success_criteria": f"Решить не менее 80% заданий по теме «{label}» без подсказок.",
+                "gap": 2,
+            },
+            {
+                "title": f"Мини-тест по теме{week_text}: {label}",
+                "description": (
+                    f"Пройдите короткую проверку на 10-12 вопросов по теме «{label}» по предмету «{subject_name}». "
+                    f"Цель — увидеть, готова ли тема к переносу в долгую память."
+                ),
+                "action_type": "test",
+                "duration_minutes": 25,
+                "success_criteria": f"Набрать минимум 70% в мини-тесте по теме «{label}».",
+                "gap": 1,
+            },
+            {
+                "title": f"Повтор через 3 дня по теме{week_text}: {label}",
+                "description": (
+                    f"Через 3 дня вернитесь к теме «{label}» по предмету «{subject_name}»: повторите конспект, "
+                    f"перерешайте 3 ошибки и обновите список слабых мест. Это защищает от быстрого забывания."
+                ),
+                "action_type": "review",
+                "duration_minutes": 30,
+                "success_criteria": f"Без конспекта восстановить алгоритм решения по теме «{label}».",
+                "gap": 3,
+            },
+            {
+                "title": f"Контрольная точка по теме{week_text}: {label}",
+                "description": (
+                    f"Сделайте контрольную проверку по теме «{label}» для предмета «{subject_name}» и сравните результат "
+                    f"с исходным баллом {current_average}. Цель маршрута — выйти к уровню около {target_average} баллов."
+                ),
+                "action_type": "test",
+                "duration_minutes": 35,
+                "success_criteria": f"Показать рост по теме «{label}» минимум на 10 баллов или получить результат не ниже 75.",
+                "gap": 2,
+            },
+        ]
+
+        for route_step in route_steps:
+            steps.append(
+                {
+                    "order": len(steps) + 1,
+                    "title": route_step["title"],
+                    "description": route_step["description"],
+                    "action_type": route_step["action_type"],
+                    "duration_minutes": route_step["duration_minutes"],
+                    "resources": resources,
+                    "success_criteria": route_step["success_criteria"],
+                    "deadline_day": min(max_plan_day, deadline_day),
+                }
+            )
+            deadline_day += route_step["gap"]
 
     topic_names = [
         f"{topic['subject']} / {topic['topic']}"
@@ -205,52 +248,38 @@ def _build_fallback_plan_payload(
         for topic in focus_topics[:4]
     ]
 
-    steps.append(
-        {
-            "order": len(steps) + 1,
-            "title": "Контрольная самопроверка",
-            "description": (
-                "Пройдите самопроверку по темам из плана, сравните результат с текущими оценками "
-                f"и отметьте, где нужен повтор: {', '.join(topic_names)}."
-            ),
-            "action_type": "test",
-            "duration_minutes": 45,
-            "resources": [],
-            "success_criteria": "Подтвердить рост результата хотя бы по двум слабым темам.",
-            "deadline_day": min(duration_weeks * 7, deadline_day + 3),
-        }
-    )
-
     return {
-        "plan_title": "Индивидуальный план по слабым темам",
+        "plan_title": "Маршрут восстановления успеваемости",
         "plan_description": (
-            "План построен по конкретным темам и учебным неделям, где студент отстает сильнее всего: "
+            "План ведет каждую слабую тему через микроурок, практику, мини-тест, повтор через 3 дня "
+            "и контрольную точку. Так видно не только что учить, но и почему это должно поднять оценку: "
             + ", ".join(topic_names)
         ),
         "duration_weeks": duration_weeks,
-        "weekly_hours": max(4, min(12, len(focus_topics) * 2)),
+        "weekly_hours": max(4, min(12, len(focus_topics[:4]) * 3)),
         "focus_topics": topic_names,
         "steps": steps,
         "milestones": [
             {
                 "week": max(1, duration_weeks // 2),
-                "title": "Промежуточная проверка",
-                "expected_outcome": "Снижение количества слабых тем и рост среднего балла.",
+                "title": "Промежуточная контрольная точка",
+                "expected_outcome": "Мини-тесты по первым слабым темам закрыты, ошибки разобраны, повтор назначен.",
             },
             {
                 "week": duration_weeks,
-                "title": "Итоговая проверка",
-                "expected_outcome": "Уверенное выполнение заданий по ключевым слабым темам.",
+                "title": "Итоговая проверка роста",
+                "expected_outcome": "По ключевым слабым темам есть повторная проверка и понятный прирост результата.",
             },
         ],
         "success_metrics": [
             "Повысить средний результат по слабым темам минимум на 10 баллов",
+            "Закрыть цикл микроурок → практика → мини-тест → повтор → контрольная точка по каждой приоритетной теме",
             "Снизить количество тем со статусом «Требует внимания»",
         ],
         "tips": [
-            "Начинайте с самой слабой темы и не переходите дальше, пока не закрепите базу.",
-            "После каждой практики фиксируйте ошибки, чтобы не повторять их на следующем уроке.",
-            "Раз в неделю сверяйте прогресс по темам с новыми оценками.",
+            "Начинайте с самой слабой темы и не переходите к контрольной точке без мини-теста.",
+            "После практики фиксируйте причину каждой ошибки, иначе повтор через 3 дня будет бесполезным.",
+            "Раз в неделю сверяйте контрольные точки с новыми оценками и обновляйте приоритеты.",
         ],
     }
 
@@ -1018,8 +1047,9 @@ async def generate_individual_plan(
             **analysis,
             "topic_plan_context": topic_plan_context,
             "instruction": (
-                "Составь индивидуальный план именно по слабым темам и учебным неделям. "
-                "Не ограничивайся общими рекомендациями по предмету."
+                "Составь маршрут восстановления именно по слабым темам и учебным неделям: "
+                "микроурок, практика, мини-тест, повтор через 3 дня, контрольная точка. "
+                "Не ограничивайся общими рекомендациями по предмету или списком курсов."
             ),
         }
 
@@ -1050,6 +1080,15 @@ async def generate_individual_plan(
     from datetime import date, timedelta
     from models.ai_learning import PlanStatus, StepStatus
 
+    today = date.today()
+
+    def _step_deadline(step_data: Dict[str, Any]):
+        try:
+            deadline_day = int(step_data.get("deadline_day") or 0)
+        except (TypeError, ValueError):
+            deadline_day = 0
+        return today + timedelta(days=max(1, deadline_day)) if deadline_day else None
+
     if not student_id_for_plan:
         # Возвращаем предварительный план без сохранения в БД
         preview_steps = []
@@ -1063,6 +1102,7 @@ async def generate_individual_plan(
                 duration_minutes=step_data.get("duration_minutes", 60),
                 resource_url=None,
                 status=StepStatus.NOT_STARTED,
+                deadline=_step_deadline(step_data),
             ))
         from datetime import datetime
         return GeneratePlanResponse(
@@ -1074,8 +1114,8 @@ async def generate_individual_plan(
                 target_score=None,
                 status=PlanStatus.ACTIVE,
                 progress=0,
-                start_date=date.today(),
-                end_date=date.today() + timedelta(weeks=data.duration_weeks),
+                start_date=today,
+                end_date=today + timedelta(weeks=data.duration_weeks),
                 is_ai_generated=True,
                 steps=preview_steps,
                 created_at=datetime.utcnow()
@@ -1090,8 +1130,8 @@ async def generate_individual_plan(
         status=PlanStatus.ACTIVE,
         is_ai_generated=True,
         ai_analysis_data=plan_data,
-        start_date=date.today(),
-        end_date=date.today() + timedelta(weeks=data.duration_weeks)
+        start_date=today,
+        end_date=today + timedelta(weeks=data.duration_weeks)
     )
     
     db.add(plan)
@@ -1107,7 +1147,8 @@ async def generate_individual_plan(
             action_type=step_data.get("action_type", "study"),
             duration_minutes=step_data.get("duration_minutes", 60),
             resource_url=step_data.get("resources", [None])[0] if step_data.get("resources") else None,
-            status=StepStatus.NOT_STARTED
+            status=StepStatus.NOT_STARTED,
+            deadline=_step_deadline(step_data),
         )
         db.add(step)
     

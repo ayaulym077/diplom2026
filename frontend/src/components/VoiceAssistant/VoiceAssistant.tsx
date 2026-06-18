@@ -1,6 +1,6 @@
 /**
  * ARIA — AI Voice Assistant for EduAI МКТУ Platform
- * Powered by Gemini 2.5 Flash Native Audio Live
+ * Powered by Gemini Live
  * Languages: Russian В· Kazakh В· English В· Turkish
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -10,7 +10,14 @@ import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import api from '@/services/api'
 import { repairMojibake } from '@/runtimeLocalization'
-import { useGeminiLive, type ConnectionState, type ToolCallPayload } from './useGeminiLive'
+import {
+  DEFAULT_GEMINI_LIVE_MODEL,
+  GEMINI_LIVE_MODELS,
+  useGeminiLive,
+  type ConnectionState,
+  type GeminiLiveModelId,
+  type ToolCallPayload,
+} from './useGeminiLive'
 import {
   MicrophoneIcon,
   TrashIcon,
@@ -24,6 +31,7 @@ import {
 } from '@heroicons/react/24/outline'
 
 // ─────────────────────────── CONSTANTS ───────────────────────────
+const ARIA_MODEL_STORAGE_KEY = 'aria.liveModel'
 
 // ─────────────────────────── SYSTEM INSTRUCTION (role-injected at runtime) ───────────────────────────
 
@@ -484,6 +492,12 @@ export default function VoiceAssistant() {
 
   const [minimized, setMinimized] = useState(true)
   const [lang, setLang] = useState<Language>(() => normalizeVoiceLanguage(i18n.resolvedLanguage || i18n.language))
+  const [liveModel, setLiveModel] = useState<GeminiLiveModelId>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem(ARIA_MODEL_STORAGE_KEY) : null
+    return GEMINI_LIVE_MODELS.some(model => model.id === saved)
+      ? saved as GeminiLiveModelId
+      : DEFAULT_GEMINI_LIVE_MODEL
+  })
   const [textInput, setTextInput] = useState('')
   const [notification, setNotification] = useState<string | null>(null)
   const [isMuted, setIsMuted] = useState(false)
@@ -506,6 +520,13 @@ export default function VoiceAssistant() {
     setNotification(msg)
     setTimeout(() => setNotification(null), 3000)
   }, [])
+
+  const selectLiveModel = useCallback((modelId: GeminiLiveModelId) => {
+    setLiveModel(modelId)
+    window.localStorage.setItem(ARIA_MODEL_STORAGE_KEY, modelId)
+    const model = GEMINI_LIVE_MODELS.find(item => item.id === modelId)
+    showNotification(`ARIA: ${model?.label ?? modelId}`)
+  }, [showNotification])
 
   // ── Helper: search users by name ────────────────────────────
   const searchUsers = useCallback(async (name: string) => {
@@ -882,6 +903,7 @@ export default function VoiceAssistant() {
     sendText, interrupt, clearTranscript, isConnected,
   } = useGeminiLive({
     systemInstruction,
+    model: liveModel,
     tools,
     onToolCall: handleToolCall,
   })
@@ -895,6 +917,18 @@ export default function VoiceAssistant() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const liveModelRef = useRef(liveModel)
+  useEffect(() => {
+    if (liveModelRef.current === liveModel) return
+    liveModelRef.current = liveModel
+    setNeedsFirstClick(true)
+    setIsMuted(false)
+    disconnect()
+    const timer = window.setTimeout(() => connect(), 200)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveModel])
 
   // Auto-restart listening after ARIA finishes speaking — only fires after first user click.
   // 500ms delay lets any residual speaker audio dissipate before mic opens.
@@ -982,7 +1016,7 @@ export default function VoiceAssistant() {
       ? (lang === 'ru' ? 'Нажмите для начала' : lang === 'kk' ? 'Бастау үшін басыңыз' : lang === 'tr' ? 'Başlamak için tıkla' : 'Tap to start')
     : isMuted
       ? (lang === 'ru' ? 'Микрофон выключен' : lang === 'kk' ? 'Микрофон өшірулі' : lang === 'tr' ? 'Mikrofon kapalı' : 'Microphone off')
-    : STATE_LABELS[connectionState][lang]
+      : STATE_LABELS[connectionState][lang]
 
   return (
     <>
@@ -1069,6 +1103,38 @@ export default function VoiceAssistant() {
                   {chip.label[lang]}
                 </button>
               ))}
+            </div>
+
+            {/* ── Model selector ── */}
+            <div className="px-5 pb-2 grid grid-cols-2 gap-2 flex-shrink-0">
+              {GEMINI_LIVE_MODELS.map((model) => {
+                const activeModel = model.id === liveModel
+                return (
+                  <button
+                    key={model.id}
+                    type="button"
+                    title={model.id}
+                    onClick={() => selectLiveModel(model.id)}
+                    className={`min-w-0 rounded-2xl border px-3 py-2 text-left transition-all ${
+                      activeModel
+                        ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-100 shadow-[0_0_18px_rgba(34,211,238,0.14)]'
+                        : 'border-white/[0.06] bg-white/[0.03] text-white/45 hover:bg-white/[0.07] hover:text-white/80'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="min-w-0 flex-1 truncate text-[10px] font-black">{model.label}</span>
+                      <span className={`rounded-full px-1.5 py-0.5 text-[8px] font-black uppercase ${
+                        activeModel ? 'bg-cyan-300/20 text-cyan-100' : 'bg-white/5 text-white/35'
+                      }`}>
+                        {model.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-[9px] text-white/30">
+                      {activeModel ? 'активна' : 'переключить'}
+                    </p>
+                  </button>
+                )
+              })}
             </div>
 
             {/* ── Chat history ── */}

@@ -419,28 +419,42 @@ class AIAnalysisService:
         self, student_info: Dict, analysis: Dict,
         target_goals: List[str], available_courses: List[Dict],
     ) -> Dict:
-        system_prompt = """Ты - AI консультант по образованию. Создай детальный индивидуальный план обучения.
-Отвечай СТРОГО на русском языке. Верни ТОЛЬКО JSON без дополнительного текста."""
+        system_prompt = """Ты - AI консультант по образованию. Создай индивидуальный маршрут восстановления успеваемости.
+Отвечай СТРОГО на русском языке. Верни ТОЛЬКО JSON без дополнительного текста.
+
+Правила:
+1. Опирайся на реальные слабые темы, оценки и topic_plan_context из анализа, если он передан.
+2. Не делай план формата "курсы + общие задания". Курсы можно использовать только как ресурсы внутри шагов.
+3. Для каждой приоритетной слабой темы построй цикл: микроурок -> практика -> мини-тест -> повтор через 3 дня -> контрольная точка.
+4. В описании каждого шага объясняй, как он помогает поднять оценку по конкретной теме.
+5. Используй action_type только из списка: review, practice, test, study, project."""
 
         courses_info = "\n".join([
             f"- {c.get('title', 'Курс')} ({c.get('platform', 'unknown')})"
             for c in available_courses[:10]
         ])
 
-        user_prompt = f"""Создай план обучения:
+        user_prompt = f"""Создай маршрут восстановления успеваемости:
 Специальность: {student_info.get('specialization', 'Не указана')}
 GPA: {student_info.get('gpa', 'Не указан')}
 Цели: {', '.join(target_goals) if target_goals else 'Улучшить успеваемость'}
 Анализ: {json.dumps(analysis, ensure_ascii=False)}
 Доступные курсы: {courses_info}
 
+Требования:
+- Если в анализе есть topic_plan_context, используй его как основу и не теряй названия слабых тем.
+- В каждом title явно укажи этап и тему, например: "Микроурок по теме: Списки и кортежи".
+- В description явно укажи предмет в формате: "по предмету «Название»".
+- Создай не более 20 шагов.
+- План должен показывать причинную связь: почему этот шаг поднимет оценку.
+
 Ответ в JSON:
 {{
-    "plan_title": "Название",
-    "plan_description": "Описание",
+    "plan_title": "Маршрут восстановления успеваемости",
+    "plan_description": "Кратко: какие слабые темы закрываются и почему это поднимет оценку",
     "duration_weeks": 12,
     "weekly_hours": 10,
-    "steps": [{{"order": 1, "title": "Шаг 1", "description": "Описание", "action_type": "study", "duration_minutes": 60, "resources": [], "success_criteria": "Критерий", "deadline_day": 7}}],
+    "steps": [{{"order": 1, "title": "Микроурок по теме: Название темы", "description": "Описание с предметом, текущим пробелом и влиянием на оценку", "action_type": "review", "duration_minutes": 40, "resources": [], "success_criteria": "Критерий", "deadline_day": 2}}],
     "milestones": [{{"week": 4, "title": "Контрольная точка", "expected_outcome": "Результат"}}],
     "success_metrics": ["Метрика 1"],
     "tips": ["Совет 1"]

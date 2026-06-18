@@ -21,18 +21,13 @@ import {
     NewspaperIcon,
     MegaphoneIcon,
     CpuChipIcon,
-    MapIcon,
-    ArrowPathIcon,
     ExclamationTriangleIcon,
-    LightBulbIcon,
-    CalculatorIcon,
     UsersIcon,
     KeyIcon,
     WrenchScrewdriverIcon,
     PencilSquareIcon,
     ClipboardDocumentCheckIcon,
     DocumentTextIcon,
-    FireIcon,
 } from '@heroicons/react/24/outline'
 
 interface NavChild {
@@ -80,18 +75,6 @@ const studentNav: NavItem[] = [
     { name: 'Бонусы', href: '/bonuses', icon: TrophyIcon },
     {
         name: 'Smart', href: '/smart', icon: CpuChipIcon,
-        children: [
-            { name: 'Обзор', href: '/smart', icon: SparklesIcon, description: 'Сводный дашборд' },
-            { name: 'Когнитивное', href: '/smart/cognitive', icon: CpuChipIcon, description: 'Детекция состояния' },
-            { name: 'Граф', href: '/smart/graph', icon: MapIcon, description: 'Карта знаний' },
-            { name: 'Адаптивность', href: '/smart/difficulty', icon: CalculatorIcon, description: 'Умная сложность' },
-            { name: 'Интервалы', href: '/smart/repetition', icon: ArrowPathIcon, description: 'Умное повторение' },
-            { name: 'Оповещения', href: '/smart/warnings', icon: ExclamationTriangleIcon, description: 'Раннее предупреждение' },
-            { name: 'Рекомендации', href: '/smart/recommendations', icon: LightBulbIcon, description: 'AI Советы' },
-            { name: 'Симулятор', href: '/smart/simulator', icon: CalculatorIcon, description: 'Анализ "Что если?"' },
-            { name: 'Peer Matching', href: '/smart/peers', icon: UserGroupIcon, description: 'Поиск партнеров' },
-            { name: 'Анти-лень', href: '/smart/streaks', icon: FireIcon, description: 'Задания и стрики' },
-        ]
     },
 ]
 
@@ -120,6 +103,7 @@ const teacherNav: NavItem[] = [
             { name: 'Анализ студентов', href: '/ai/analysis', icon: ChartBarIcon, description: 'AI аналитика успеваемости' },
             { name: 'AI Ассистент', href: '/ai/chat', icon: ChatBubbleBottomCenterTextIcon, description: 'Помощник преподавателя' },
             { name: 'План обучения', href: '/ai/plan', icon: ClipboardDocumentListIcon, description: 'Создать план для студента' },
+            { name: 'Next Level AI', href: '/teacher/next-level', icon: CpuChipIcon, description: 'Риски, ошибки и прогресс студентов' },
         ],
     },
     {
@@ -159,6 +143,7 @@ const adminNav: NavItem[] = [
         children: [
             { name: 'Аналитика', href: '/ai/analysis', icon: ChartBarIcon, description: 'AI аналитика по платформе' },
             { name: 'AI Чат', href: '/ai/chat', icon: ChatBubbleBottomCenterTextIcon, description: 'Консоль AI' },
+            { name: 'Next Level AI', href: '/admin/next-level', icon: CpuChipIcon, description: 'Мониторинг AI-рисков платформы' },
         ],
     },
     {
@@ -203,6 +188,7 @@ const navKeyByHref: Record<string, string> = {
     '/teacher/attendance': 'nav.attendance',
     '/teacher/students': 'nav.my_students',
     '/teacher/subjects': 'nav.my_subjects',
+    '/teacher/next-level': 'nav.next_level_ai',
     '/admin': 'nav.admin_panel',
     '/admin/users': 'nav.users',
     '/admin/reports': 'nav.reports',
@@ -211,6 +197,7 @@ const navKeyByHref: Record<string, string> = {
     '/groups': 'nav.all_groups',
     '/admin/faculties': 'nav.faculties',
     '/admin/grades': 'nav.all_grades',
+    '/admin/next-level': 'nav.next_level_ai',
 }
 
 export default function FloatingNav() {

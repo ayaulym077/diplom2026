@@ -2,7 +2,7 @@ import asyncio, websockets, json, struct, base64, math, os
 
 API_KEY = os.environ.get('GEMINI_API_KEY')
 if not API_KEY:
-    raise RuntimeError('Set GEMINI_API_KEY before running this script')
+    raise RuntimeError('Set GEMINI_API_KEY in your environment before running this test.')
 WS_URL = f'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key={API_KEY}'
 
 def make_speech(dur_ms=2000, rate=16000):

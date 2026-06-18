@@ -52,6 +52,31 @@ function formatTime(value?: string) {
   return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
 }
 
+function normalizeDockMessage(raw: unknown, myId?: number, fallback?: Partial<MessageItem>): MessageItem | null {
+  const item = raw && typeof raw === 'object' ? raw as Record<string, any> : {}
+  const content = typeof item.content === 'string' ? item.content : fallback?.content
+  if (!content) return null
+  const id = Number(item.id ?? fallback?.id ?? Date.now())
+  const sender = (item.sender ?? fallback?.sender ?? null) as MessageItem['sender']
+  return {
+    id: Number.isFinite(id) ? id : Date.now(),
+    content,
+    created_at: typeof item.created_at === 'string' ? item.created_at : fallback?.created_at ?? new Date().toISOString(),
+    is_mine: typeof item.is_mine === 'boolean'
+      ? item.is_mine
+      : sender?.id != null
+        ? sender.id === myId
+        : fallback?.is_mine ?? false,
+    sender,
+  }
+}
+
+function normalizeDockMessages(data: unknown, myId?: number) {
+  return (Array.isArray(data) ? data : [])
+    .map(item => normalizeDockMessage(item, myId))
+    .filter((item): item is MessageItem => Boolean(item))
+}
+
 export default function PersistentChatDock() {
   const navigate = useNavigate()
   const { user } = useAuthStore()
@@ -106,18 +131,20 @@ export default function PersistentChatDock() {
     if (!silent) setLoadingMessages(true)
     try {
       const data = await api.get<MessageItem[]>(`/chat/${chatId}/messages/enhanced?limit=40`)
-      setMessages(Array.isArray(data) ? data : [])
+      const normalized = normalizeDockMessages(data, myId)
+      setMessages(prev => silent && normalized.length === 0 ? prev : normalized)
     } catch {
       try {
         const data = await api.get<MessageItem[]>(`/chat/${chatId}/messages`)
-        setMessages(Array.isArray(data) ? data : [])
+        const normalized = normalizeDockMessages(data, myId)
+        setMessages(prev => silent && normalized.length === 0 ? prev : normalized)
       } catch {
         if (!silent) setMessages([])
       }
     } finally {
       if (!silent) setLoadingMessages(false)
     }
-  }, [])
+  }, [myId])
 
   const markRead = useCallback(async (chatId: number) => {
     try {
@@ -243,17 +270,29 @@ export default function PersistentChatDock() {
     const text = input.trim()
     setInput('')
     setSending(true)
+    const tempId = -Date.now()
+    const optimistic = normalizeDockMessage({
+      id: tempId,
+      content: text,
+      created_at: new Date().toISOString(),
+      is_mine: true,
+    }, myId)
+    if (optimistic) setMessages((prev) => [...prev, optimistic])
     try {
       const msg = await api.post<MessageItem>(`/chat/${activeChat.id}/messages/enhanced`, {
         content: text,
         message_type: 'text',
       })
-      setMessages((prev) => [...prev, msg])
+      const normalized = normalizeDockMessage(msg, myId, optimistic ?? undefined)
+      if (normalized) {
+        setMessages((prev) => prev.map((item) => item.id === tempId ? normalized : item))
+      }
       setChats((prev) => prev.map((chat) => chat.id === activeChat.id
         ? { ...chat, last_message: { content: text, created_at: new Date().toISOString(), sender_id: myId || 0 } }
         : chat
       ))
     } catch {
+      setMessages((prev) => prev.filter((item) => item.id !== tempId))
       setInput(text)
     } finally {
       setSending(false)

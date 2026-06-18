@@ -4,6 +4,7 @@ import FloatingNav from '@/components/layout/FloatingNav'
 import MobileBottomNav from '@/components/layout/MobileBottomNav'
 import VoiceAssistant from '@/components/VoiceAssistant/VoiceAssistant'
 import PersistentChatDock from '@/components/layout/PersistentChatDock'
+import StudentRiskAlert from '@/components/layout/StudentRiskAlert'
 
 export default function DashboardLayout() {
   return (
@@ -15,6 +16,7 @@ export default function DashboardLayout() {
       <div className="w-full relative">
         {/* Header - Transparent floating top bar */}
         <Header />
+        <StudentRiskAlert />
 
         {/* Page content */}
         <main className="pt-24 px-4 pb-20 lg:pb-8">

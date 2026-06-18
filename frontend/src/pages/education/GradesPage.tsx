@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import api from '@/services/api'
+import nextLevelAIService, { type IndependentWorkAssignment, type IndependentWorkItem } from '@/services/nextLevelAIService'
+import toast from 'react-hot-toast'
 import {
   AcademicCapIcon,
   ChevronDownIcon,
   StarIcon,
   TrophyIcon,
   BeakerIcon,
+  DocumentTextIcon,
 } from '@heroicons/react/24/outline'
 
 interface GradeItem {
@@ -79,6 +82,210 @@ function guessWeek(g: GradeItem, semesterStart: Date): number {
   return Math.max(1, Math.min(15, diff + 1))
 }
 
+function IndependentWorksPanel({ subjects: _subjects }: { subjects: SubjectMetrics[] }) {
+  const [assignments, setAssignments] = useState<IndependentWorkAssignment[]>([])
+  const [works, setWorks] = useState<IndependentWorkItem[]>([])
+  const [activeId, setActiveId] = useState<number | null>(null)
+  const [content, setContent] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    Promise.all([
+      nextLevelAIService.independentWorkAssignments().catch(() => []),
+      nextLevelAIService.independentWorks().catch(() => []),
+    ]).then(([openAssignments, savedWorks]) => {
+      setAssignments(openAssignments)
+      setWorks(savedWorks)
+      setActiveId(openAssignments[0]?.id ?? null)
+    })
+  }, [])
+
+  const activeAssignment = assignments.find(item => item.id === activeId) ?? assignments[0] ?? null
+  const submitted = activeAssignment?.submission ?? works.find(work => work.assignment_id === activeAssignment?.id) ?? null
+
+  const refreshAssignments = async () => {
+    const [openAssignments, savedWorks] = await Promise.all([
+      nextLevelAIService.independentWorkAssignments().catch(() => []),
+      nextLevelAIService.independentWorks().catch(() => []),
+    ])
+    setAssignments(openAssignments)
+    setWorks(savedWorks)
+    if (!activeId && openAssignments[0]) setActiveId(openAssignments[0].id)
+  }
+
+  const submit = async () => {
+    if (!activeAssignment) {
+      toast.error('Преподаватель ещё не открыл РК')
+      return
+    }
+    if (!content.trim() && !file) {
+      toast.error('Добавьте текст или файл')
+      return
+    }
+    setLoading(true)
+    try {
+      if (file) {
+        const form = new FormData()
+        form.append('assignment_id', String(activeAssignment.id))
+        form.append('title', activeAssignment.title)
+        form.append('work_type', activeAssignment.work_type)
+        form.append('subject_id', String(activeAssignment.subject_id))
+        if (content.trim()) form.append('content_text', content)
+        form.append('file', file)
+        await nextLevelAIService.uploadIndependentWork(form)
+      } else {
+        await nextLevelAIService.submitIndependentWorkText({
+          assignment_id: activeAssignment.id,
+          title: activeAssignment.title,
+          work_type: activeAssignment.work_type,
+          subject_id: activeAssignment.subject_id,
+          content_text: content,
+        })
+      }
+      setContent('')
+      setFile(null)
+      await refreshAssignments()
+      toast.success('Работа отправлена преподавателю и на AI-проверку')
+    } catch {
+      toast.error('Не удалось отправить работу')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const statusLabel: Record<string, string> = {
+    submitted: 'отправлено',
+    ai_reviewed: 'AI проверил',
+    needs_revision: 'на доработке',
+    accepted: 'принято',
+    graded: 'оценено',
+    zero: '0 за несдачу',
+  }
+
+  return (
+    <section className="rounded-3xl border border-violet-400/15 bg-white/[0.025] p-5 shadow-xl shadow-violet-950/10">
+      <div className="mb-4 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-violet-300/20 bg-violet-500/10">
+          <DocumentTextIcon className="h-6 w-6 text-violet-300" />
+        </div>
+        <div>
+          <h2 className="text-2xl font-black text-white">Самостоятельные работы и РК</h2>
+          <p className="text-sm font-medium text-gray-400">Раздел появляется, когда преподаватель открывает РК для вашей группы.</p>
+        </div>
+      </div>
+
+      {assignments.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-white/10 bg-black/20 p-6 text-sm font-semibold text-gray-400">
+          Сейчас нет открытых самостоятельных работ. Когда преподаватель объявит РК, здесь появится карточка загрузки.
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[0.85fr_1.15fr]">
+          <div className="space-y-2">
+            {assignments.map(assignment => {
+              const isActive = assignment.id === activeAssignment?.id
+              const submission = assignment.submission ?? works.find(work => work.assignment_id === assignment.id)
+              return (
+                <button
+                  key={assignment.id}
+                  type="button"
+                  onClick={() => setActiveId(assignment.id)}
+                  className={`w-full rounded-2xl border p-4 text-left transition ${
+                    isActive
+                      ? 'border-violet-300/40 bg-violet-500/12'
+                      : 'border-white/10 bg-black/20 hover:border-violet-300/25'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-black text-white">{assignment.title}</p>
+                      <p className="mt-1 text-xs font-bold text-gray-400">
+                        {assignment.subject_name} · неделя {assignment.week_number}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-violet-500/15 px-2.5 py-1 text-[11px] font-black text-violet-100">
+                      {assignment.work_type.toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between text-xs font-bold">
+                    <span className={submission ? 'text-emerald-300' : 'text-amber-300'}>
+                      {submission ? statusLabel[submission.status] || submission.status : 'ожидает загрузки'}
+                    </span>
+                    <span className="text-gray-500">
+                      {assignment.due_at ? new Date(assignment.due_at).toLocaleDateString('ru-RU') : 'без дедлайна'}
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+            {activeAssignment && (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-lg font-black text-white">{activeAssignment.title}</p>
+                    <p className="mt-1 text-sm font-semibold text-gray-400">
+                      {activeAssignment.subject_name} · {activeAssignment.work_type.toUpperCase()} · неделя {activeAssignment.week_number}
+                    </p>
+                  </div>
+                  {submitted && (
+                    <span className="rounded-full border border-emerald-300/20 bg-emerald-500/10 px-3 py-1 text-xs font-black text-emerald-200">
+                      {statusLabel[submitted.status] || submitted.status}
+                    </span>
+                  )}
+                </div>
+
+                {activeAssignment.instructions && (
+                  <p className="mt-3 rounded-2xl border border-violet-300/15 bg-violet-500/10 p-3 text-sm font-semibold leading-6 text-violet-100">
+                    {activeAssignment.instructions}
+                  </p>
+                )}
+
+                {submitted?.teacher_comment && (
+                  <p className="mt-3 rounded-2xl border border-amber-300/20 bg-amber-500/10 p-3 text-sm font-semibold leading-6 text-amber-100">
+                    Комментарий преподавателя: {submitted.teacher_comment}
+                  </p>
+                )}
+
+                {submitted?.teacher_score != null && (
+                  <p className="mt-3 text-sm font-black text-emerald-300">Оценка преподавателя: {submitted.teacher_score}</p>
+                )}
+
+                {submitted?.ai_feedback?.summary && (
+                  <p className="mt-3 text-sm font-semibold leading-6 text-gray-300">{submitted.ai_feedback.summary}</p>
+                )}
+
+                {submitted?.status !== 'accepted' && submitted?.status !== 'graded' && (
+                  <div className="mt-4 grid gap-3">
+                    <textarea
+                      value={content}
+                      onChange={event => setContent(event.target.value)}
+                      rows={5}
+                      placeholder="Вставьте текст работы или приложите файл..."
+                      className="rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-sm font-semibold text-white outline-none placeholder:text-gray-500 focus:border-violet-300/50"
+                    />
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx,.txt,.md"
+                      onChange={event => setFile(event.target.files?.[0] ?? null)}
+                      className="rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-sm font-semibold text-gray-300 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-500 file:px-3 file:py-2 file:text-sm file:font-black file:text-white"
+                    />
+                    <button type="button" onClick={submit} disabled={loading} className="rounded-xl bg-violet-500 px-4 py-3 text-sm font-black text-white transition hover:bg-violet-400 disabled:opacity-60">
+                      {loading ? 'AI проверяет...' : submitted ? 'Отправить исправление' : 'Отправить работу'}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export default function GradesPage() {
   const [subjects, setSubjects] = useState<SubjectMetrics[]>([])
   const [loading, setLoading] = useState(true)
@@ -143,7 +350,16 @@ export default function GradesPage() {
           cells.push({ week: w, grades: wGrades, avg })
         }
 
-        const overall = overallScores.length ? overallScores.reduce((a, b) => a + b, 0) / overallScores.length : 0
+        const currentAvg = currentScores.length ? currentScores.reduce((a,b)=>a+b,0)/currentScores.length : null
+        const rk1Avg = rk1Scores.length ? rk1Scores.reduce((a,b)=>a+b,0)/rk1Scores.length : null
+        const rk2Avg = rk2Scores.length ? rk2Scores.reduce((a,b)=>a+b,0)/rk2Scores.length : null
+        const rkScores = [rk1Avg, rk2Avg].filter((value): value is number => value != null)
+        const independentAvg = rkScores.length ? rkScores.reduce((a, b) => a + b, 0) / rkScores.length : currentAvg
+        const examAvg = examScores.length ? examScores.reduce((a,b)=>a+b,0)/examScores.length : (independentAvg ?? currentAvg)
+        const fallbackAvg = overallScores.length ? overallScores.reduce((a, b) => a + b, 0) / overallScores.length : 0
+        const overall = currentAvg != null
+          ? (currentAvg * 0.25) + ((independentAvg ?? currentAvg) * 0.25) + ((examAvg ?? independentAvg ?? currentAvg) * 0.5)
+          : fallbackAvg
         const letterInfo = getLetterGradeInfo(overall)
 
         groups.push({
@@ -154,9 +370,9 @@ export default function GradesPage() {
           overall,
           letter: letterInfo.letter,
           letterColor: letterInfo.color,
-          currentAvg: currentScores.length ? currentScores.reduce((a,b)=>a+b,0)/currentScores.length : null,
-          rk1: rk1Scores.length ? rk1Scores.reduce((a,b)=>a+b,0)/rk1Scores.length : null,
-          rk2: rk2Scores.length ? rk2Scores.reduce((a,b)=>a+b,0)/rk2Scores.length : null,
+          currentAvg,
+          rk1: rk1Avg,
+          rk2: rk2Avg,
           exam: examScores.length ? examScores.reduce((a,b)=>a+b,0)/examScores.length : null,
           allGrades: grs
         })
@@ -176,7 +392,7 @@ export default function GradesPage() {
     </div>
   )
 
-  const allScores = subjects.flatMap(s => s.allGrades.map(g => (g.score / (g.max_score || 100)) * 100))
+  const allScores = subjects.map(s => s.overall)
   const overallAvg = allScores.length ? allScores.reduce((a, b) => a + b, 0) / allScores.length : 0
   const gpa = profileGpa != null ? profileGpa : (overallAvg / 100) * 4.0
 
@@ -211,6 +427,8 @@ export default function GradesPage() {
           </div>
         </div>
       </div>
+
+      <IndependentWorksPanel subjects={subjects} />
 
       {subjects.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-dark-200/30 rounded-3xl border border-white/5">

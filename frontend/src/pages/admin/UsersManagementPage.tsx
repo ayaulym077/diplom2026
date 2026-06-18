@@ -92,7 +92,15 @@ export default function UsersManagementPage() {
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(0)
   const [editingUser, setEditingUser] = useState<UserItem | null>(null)
-  const [editRole, setEditRole] = useState('')
+  const [editForm, setEditForm] = useState({
+    first_name: '',
+    last_name: '',
+    middle_name: '',
+    email: '',
+    phone: '',
+    role: 'student',
+    is_active: true,
+  })
   const limit = 25 // Increased density allows more items
 
   const loadUsers = useCallback(async () => {
@@ -124,15 +132,28 @@ export default function UsersManagementPage() {
     }
   }
 
-  const handleSaveRole = async () => {
+  const openEdit = (user: UserItem) => {
+    setEditingUser(user)
+    setEditForm({
+      first_name: user.first_name || '',
+      last_name: user.last_name || '',
+      middle_name: user.middle_name || '',
+      email: user.email || '',
+      phone: user.phone || '',
+      role: user.role || 'student',
+      is_active: user.is_active,
+    })
+  }
+
+  const handleSaveUser = async () => {
     if (!editingUser) return
     try {
-      await api.put(`/admin/users/${editingUser.id}`, { role: editRole })
-      toast.success('Роль обновлена')
+      await api.put(`/admin/users/${editingUser.id}`, editForm)
+      toast.success('Пользователь обновлён')
       setEditingUser(null)
       loadUsers()
     } catch {
-      toast.error('Ошибка обновления роли')
+      toast.error('Ошибка обновления пользователя')
     }
   }
 
@@ -209,7 +230,6 @@ export default function UsersManagementPage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-white/5">
                 {users.map((user) => {
-                  const isEditing = editingUser?.id === user.id
                   const gradient = roleGradients[user.role] || 'from-gray-500/50 to-gray-700/50'
                   
                   return (
@@ -272,51 +292,22 @@ export default function UsersManagementPage() {
 
                       {/* Inline Actions */}
                       <td className="px-4 py-2 text-right">
-                        <AnimatePresence mode="wait">
-                          {isEditing ? (
-                            <motion.div 
-                              initial={{ opacity: 0, x: 10 }} 
-                              animate={{ opacity: 1, x: 0 }} 
-                              exit={{ opacity: 0, x: -10 }}
-                              className="flex items-center justify-end gap-1.5"
-                            >
-                              <select 
-                                value={editRole} 
-                                onChange={(e) => setEditRole(e.target.value)}
-                                className="w-28 text-[11px] px-2 py-1 rounded bg-white dark:bg-black/40 border border-gray-200 dark:border-white/10 text-gray-900 dark:text-white focus:ring-1 focus:ring-primary-500 outline-none"
-                              >
-                                {Object.entries(roleLabels).map(([k, v]) => <option key={k} value={k} className="bg-dark-100">{v}</option>)}
-                              </select>
-                              <button onClick={handleSaveRole} className="p-1 rounded bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-white transition-colors">
-                                <CheckIcon className="w-3.5 h-3.5" />
-                              </button>
-                              <button onClick={() => setEditingUser(null)} className="p-1 rounded bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors">
-                                <XMarkIcon className="w-3.5 h-3.5" />
-                              </button>
-                            </motion.div>
-                          ) : (
-                            <motion.div 
-                              initial={{ opacity: 0 }} 
-                              animate={{ opacity: 1 }}
-                              className="flex items-center justify-end gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
-                            >
-                              <button
-                                onClick={() => { setEditingUser(user); setEditRole(user.role) }}
-                                title="Изменить роль"
-                                className="p-1.5 rounded-md text-gray-500 hover:text-primary-400 hover:bg-primary-500/10 transition-colors"
-                              >
-                                <PencilIcon className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleDelete(user.id)}
-                                title="Деактивировать"
-                                className="p-1.5 rounded-md text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                              >
-                                <TrashIcon className="w-3.5 h-3.5" />
-                              </button>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
+                        <div className="flex items-center justify-end gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+                          <button
+                            onClick={() => openEdit(user)}
+                            title="Редактировать пользователя"
+                            className="p-1.5 rounded-md text-gray-500 hover:text-primary-400 hover:bg-primary-500/10 transition-colors"
+                          >
+                            <PencilIcon className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(user.id)}
+                            title="Деактивировать"
+                            className="p-1.5 rounded-md text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                          >
+                            <TrashIcon className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </motion.tr>
                   )
@@ -326,6 +317,87 @@ export default function UsersManagementPage() {
           </div>
         )}
       </div>
+
+      <AnimatePresence>
+        {editingUser && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 18, scale: 0.98 }}
+              className="w-full max-w-2xl rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-dark-200"
+            >
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-black text-gray-900 dark:text-white">Редактировать пользователя</h2>
+                  <p className="text-xs text-gray-500">Админ меняет официальные данные аккаунта. Студент сам эти поля не редактирует.</p>
+                </div>
+                <button onClick={() => setEditingUser(null)} className="rounded-xl p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/5 dark:hover:text-white">
+                  <XMarkIcon className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {[
+                  ['last_name', 'Фамилия'],
+                  ['first_name', 'Имя'],
+                  ['middle_name', 'Отчество'],
+                  ['email', 'Email'],
+                  ['phone', 'Телефон'],
+                ].map(([key, label]) => (
+                  <label key={key} className="block">
+                    <span className="mb-1 block text-[11px] font-black uppercase tracking-wider text-gray-500">{label}</span>
+                    <input
+                      value={String(editForm[key as keyof typeof editForm] ?? '')}
+                      onChange={(e) => setEditForm(prev => ({ ...prev, [key]: e.target.value }))}
+                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-primary-500/40 dark:border-white/10 dark:bg-black/30 dark:text-white"
+                    />
+                  </label>
+                ))}
+
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-black uppercase tracking-wider text-gray-500">Роль</span>
+                  <select
+                    value={editForm.role}
+                    onChange={(e) => setEditForm(prev => ({ ...prev, role: e.target.value }))}
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-primary-500/40 dark:border-white/10 dark:bg-black/30 dark:text-white"
+                  >
+                    {Object.entries(roleLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </label>
+
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 dark:border-white/10 dark:bg-black/30">
+                  <span>
+                    <span className="block text-[11px] font-black uppercase tracking-wider text-gray-500">Активность</span>
+                    <span className="text-xs text-gray-500">Может входить на платформу</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={editForm.is_active}
+                    onChange={(e) => setEditForm(prev => ({ ...prev, is_active: e.target.checked }))}
+                    className="h-5 w-5 rounded border-gray-300 text-primary-500 focus:ring-primary-500"
+                  />
+                </label>
+              </div>
+
+              <div className="mt-5 flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-white/10">
+                <button onClick={() => setEditingUser(null)} className="rounded-xl px-4 py-2 text-sm font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
+                  Отмена
+                </button>
+                <button onClick={handleSaveUser} className="inline-flex items-center gap-2 rounded-xl bg-primary-600 px-5 py-2 text-sm font-bold text-white hover:bg-primary-500">
+                  <CheckIcon className="h-4 w-4" />
+                  Сохранить
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Pagination Micro */}
       {totalPages > 1 && (

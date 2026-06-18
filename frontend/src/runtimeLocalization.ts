@@ -28,6 +28,44 @@ const utf8Decoder = new TextDecoder('utf-8', { fatal: false })
 const entry = (ru: string, kk: string, en: string, tr: string): TranslationSet => ({ ru, kk, en, tr })
 
 const EXACT_TEXTS: Record<string, TranslationSet> = {
+  // Clean visible copy used by the current UI
+  'Аккаунты создаёт администратор. Для входа используйте ИИН или корпоративный email.': entry('Аккаунты создаёт администратор. Для входа используйте ИИН или корпоративный email.', 'Аккаунттарды әкімші жасайды. Кіру үшін ЖСН немесе корпоративтік email қолданыңыз.', 'Accounts are created by an administrator. Use IIN or corporate email to sign in.', 'Hesapları yönetici oluşturur. Giriş için IIN veya kurumsal e-posta kullanın.'),
+  'Основание плана': entry('Основание плана', 'Жоспар негізі', 'Plan basis', 'Plan temeli'),
+  'скрыто': entry('скрыто', 'жасырылған', 'hidden', 'gizli'),
+  'слабых': entry('слабых', 'әлсіз', 'weak', 'zayıf'),
+  'Спринт подтягивания': entry('Спринт подтягивания', 'Үлгерімді көтеру спринті', 'Catch-up sprint', 'Toparlanma sprinti'),
+  'EduAI выбирает ближайшие шаги из вашего плана и превращает их в короткую работу на сегодня.': entry('EduAI выбирает ближайшие шаги из вашего плана и превращает их в короткую работу на сегодня.', 'EduAI жоспарыңыздағы ең жақын қадамдарды таңдап, оларды бүгінгі қысқа жұмысқа айналдырады.', 'EduAI selects the nearest steps from your plan and turns them into short work for today.', 'EduAI planınızdaki en yakın adımları seçip bugünkü kısa çalışmaya dönüştürür.'),
+  'Следующее действие': entry('Следующее действие', 'Келесі әрекет', 'Next action', 'Sonraki işlem'),
+  'Почему это помогает': entry('Почему это помогает', 'Бұл неге көмектеседі', 'Why this helps', 'Bu neden yardımcı olur'),
+  'Система не просто показывает курс: она ведет слабую тему через короткий урок, практику, проверку и повтор.': entry('Система не просто показывает курс: она ведет слабую тему через короткий урок, практику, проверку и повтор.', 'Жүйе тек курс көрсетпейді: әлсіз тақырыпты қысқа сабақ, практика, тексеру және қайталау арқылы жүргізеді.', 'The system does not just show a course: it guides a weak topic through a short lesson, practice, check, and review.', 'Sistem sadece kurs göstermez: zayıf konuyu kısa ders, pratik, kontrol ve tekrar üzerinden ilerletir.'),
+  'Фокус появится после генерации шагов по темам.': entry('Фокус появится после генерации шагов по темам.', 'Тақырыптар бойынша қадамдар жасалғаннан кейін фокус пайда болады.', 'Focus appears after topic steps are generated.', 'Odak, konu adımları oluşturulduktan sonra görünür.'),
+  'Курс': entry('Курс', 'Курс', 'Course', 'Kurs'),
+  'Материал': entry('Материал', 'Материал', 'Material', 'Materyal'),
+  'Маршрут восстановления': entry('Маршрут восстановления', 'Үлгерімді қалпына келтіру маршруты', 'Recovery route', 'Toparlanma rotası'),
+  'слабая тема → практика → тест → повтор': entry('слабая тема → практика → тест → повтор', 'әлсіз тақырып → практика → тест → қайталау', 'weak topic → practice → test → review', 'zayıf konu → pratik → test → tekrar'),
+  'БЛИЖАЙШЕЕ ДЕЙСТВИЕ': entry('БЛИЖАЙШЕЕ ДЕЙСТВИЕ', 'КЕЛЕСІ ҚАДАМ', 'NEXT ACTION', 'SONRAKI ADIM'),
+  'Микроурок': entry('Микроурок', 'Микросабақ', 'Micro lesson', 'Mikro ders'),
+  'Мини-тест': entry('Мини-тест', 'Шағын тест', 'Mini test', 'Mini test'),
+  'Повтор': entry('Повтор', 'Қайталау', 'Review', 'Tekrar'),
+  'Контроль': entry('Контроль', 'Бақылау', 'Checkpoint', 'Kontrol'),
+  'проверить': entry('проверить', 'тексеру', 'check', 'kontrol et'),
+  'закрепить': entry('закрепить', 'бекіту', 'reinforce', 'pekiştir'),
+  'не забыть': entry('не забыть', 'ұмытпау', 'do not forget', 'unutma'),
+  'поднять балл': entry('поднять балл', 'бағаны көтеру', 'raise the score', 'puanı yükselt'),
+  'ПОЧЕМУ ЭТО НОВОЕ': entry('ПОЧЕМУ ЭТО НОВОЕ', 'НЕГЕ БҰЛ ЖАҢА', 'WHY THIS IS NEW', 'BU NEDEN YENI'),
+  'План ведёт тему до контрольной точки, а не просто даёт курс.': entry('План ведёт тему до контрольной точки, а не просто даёт курс.', 'Жоспар жай ғана курс ұсынбай, тақырыпты бақылау нүктесіне дейін жеткізеді.', 'The plan takes the topic to a checkpoint, not just a course.', 'Plan yalnızca kurs vermez, konuyu kontrol noktasına taşır.'),
+  'Повтор через 3 дня встроен в маршрут, чтобы баға не проседала снова.': entry('Повтор через 3 дня встроен в маршрут, чтобы баға не проседала снова.', 'Баға қайта төмендемеуі үшін 3 күннен кейінгі қайталау маршрутқа енгізілді.', 'A 3-day review is built in so the grade does not drop again.', 'Not tekrar düşmesin diye 3 gün sonra tekrar rotaya eklenmiştir.'),
+  'Текущий средний балл': entry('Текущий средний балл', 'Қазіргі орташа балл', 'Current average score', 'Güncel ortalama puan'),
+  'Разберите тему': entry('Разберите тему', 'Тақырыпты талдаңыз', 'Review the topic', 'Konuyu inceleyin'),
+  'законспектируйте основные определения, правила и типовые ошибки': entry('законспектируйте основные определения, правила и типовые ошибки', 'негізгі анықтамаларды, ережелерді және жиі кездесетін қателерді конспект жасаңыз', 'write down the key definitions, rules, and common mistakes', 'temel tanımları, kuralları ve yaygın hataları not alın'),
+  'Профиль пользователя': entry('Профиль пользователя', 'Пайдаланушы профилі', 'User profile', 'Kullanıcı profili'),
+  'Последний вход': entry('Последний вход', 'Соңғы кіру', 'Last sign-in', 'Son giriş'),
+  'Время обновляется по реальной активности пользователя в EduAI.': entry('Время обновляется по реальной активности пользователя в EduAI.', 'Уақыт EduAI ішіндегі нақты белсенділік бойынша жаңартылады.', 'The time updates from real user activity in EduAI.', 'Zaman EduAI içindeki gerçek kullanıcı etkinliğine göre güncellenir.'),
+  'Сводная таблица успеваемости на 15 недель': entry('Сводная таблица успеваемости на 15 недель', '15 аптаға арналған үлгерім кестесі', '15-week performance table', '15 haftalık başarı tablosu'),
+  'Тема определяется автоматически': entry('Тема определяется автоматически', 'Тақырып автоматты түрде анықталады', 'Topic is detected automatically', 'Konu otomatik belirlenir'),
+  'Выберите студента...': entry('Выберите студента...', 'Студентті таңдаңыз...', 'Choose a student...', 'Öğrenci seçin...'),
+  'Выставить оценку': entry('Выставить оценку', 'Баға қою', 'Save grade', 'Not ver'),
+
   // Auth
   'Вход в систему': entry('Вход в систему', 'Жүйеге кіру', 'Sign in', 'Sisteme giriş'),
   'Установите соединение для продолжения': entry('Установите соединение для продолжения', 'Жалғастыру үшін қосылыңыз', 'Connect to continue', 'Devam etmek için bağlanın'),
@@ -168,10 +206,10 @@ const EXACT_TEXTS: Record<string, TranslationSet> = {
   'Группа': entry('Группа', 'Топ', 'Group', 'Grup'),
   'Фокус недели': entry('Фокус недели', 'Аптаның фокусы', 'Weekly focus', 'Haftalık odak'),
   'Мой план →': entry('Мой план →', 'Менің жоспарым →', 'My plan →', 'Planım →'),
-  'Держи темп!': entry('Держи темп!', 'Қарқынды сақтаңыз!', 'Keep the pace!', 'Tempoyu koru!'),
+  'Держи темп!': entry('Держи темп!', 'Қарқыныңды сақта!', 'Keep the pace!', 'Tempoyu koru!'),
   'Задания': entry('Задания', 'Тапсырмалар', 'Tasks', 'Görevler'),
   'На этой неделе': entry('На этой неделе', 'Осы аптада', 'This week', 'Bu hafta'),
-  'Всё расписание →': entry('Всё расписание →', 'Барлық кесте →', 'Full schedule →', 'Tam program →'),
+  'Всё расписание →': entry('Всё расписание →', 'Толық кесте →', 'Full schedule →', 'Tam program →'),
   'Студ. ID': entry('Студ. ID', 'Студент ID', 'Student ID', 'Öğrenci ID'),
   'Кредиты': entry('Кредиты', 'Кредиттер', 'Credits', 'Kredi'),
   'Форма': entry('Форма', 'Оқу түрі', 'Study form', 'Öğrenim şekli'),
@@ -328,6 +366,55 @@ const EXACT_TEXTS: Record<string, TranslationSet> = {
 
 const FALLBACK_REPLACEMENTS: Record<Exclude<Lang, 'ru'>, Array<[string, string]>> = {
   kk: [
+    ['EduAI выбирает ближайшие шаги из вашего плана и превращает их в короткую работу на сегодня', 'EduAI жоспарыңыздағы ең жақын қадамдарды таңдап, бүгінгі қысқа жұмысқа айналдырады'],
+    ['Система не просто показывает курс: она ведет слабую тему через короткий урок, практику, проверку и повтор', 'Жүйе жай ғана курс көрсетпейді: әлсіз тақырыпты қысқа сабақ, тәжірибе, тексеру және қайталау арқылы жүргізеді'],
+    ['Откройте AI-план, чтобы получить маршрут подтягивания по слабым темам', 'Әлсіз тақырыптар бойынша жетілдіру маршрутын алу үшін AI-жоспарды ашыңыз'],
+    ['План закрыт. Можно сгенерировать новый маршрут или перейти к более сложным темам', 'Жоспар аяқталды. Жаңа маршрут құруға немесе күрделірек тақырыптарға өтуге болады'],
+    ['Тақырыптар бойынша қадамдар жасалғаннан кейін фокус пайда болады', 'Тақырыптар бойынша қадамдар жасалғаннан кейін фокус пайда болады'],
+    ['Фокус появится после генерации шагов по темам', 'Тақырыптар бойынша қадамдар жасалғаннан кейін фокус пайда болады'],
+    ['Индивидуальный план', 'Жеке жоспар'],
+    ['Спринт подтягивания', 'Жетілдіру спринті'],
+    ['Следующее действие', 'Келесі әрекет'],
+    ['Все шаги выполнены', 'Барлық қадам орындалды'],
+    ['Почему это помогает', 'Бұл неге көмектеседі'],
+    ['Сейчас в фокусе', 'Қазір назарда'],
+    ['План еще не создан', 'Жоспар әлі құрылмаған'],
+    ['шагов осталось', 'қадам қалды'],
+    ['шагов', 'қадам'],
+    ['шаги', 'қадамдар'],
+    ['шаг', 'қадам'],
+    ['на сегодня', 'бүгінге'],
+    ['Начать', 'Бастау'],
+    ['Завершить', 'Аяқтау'],
+    ['1. Понять', '1. Түсіну'],
+    ['2. Закрепить', '2. Бекіту'],
+    ['3. Проверить', '3. Тексеру'],
+    ['5 минут: выписать пробел и правило темы', '5 минут: олқылық пен тақырып ережесін жазып алу'],
+    ['20 минут: решить короткую практику без подсказок', '20 минут: қысқа практиканы көмексіз орындау'],
+    ['5 минут: объяснить ответ самому себе', '5 минут: жауапты өзіңізге түсіндіру'],
+    ['темы', 'тақырыптар'],
+    ['В работе', 'Орындалуда'],
+    ['в работе', 'орындалуда'],
+    ['требует внимания', 'назар аударуды қажет етеді'],
+    ['требуют внимания', 'назар аударуды қажет етеді'],
+    ['слабых', 'әлсіз'],
+    ['слабые', 'әлсіз'],
+    ['слабая', 'әлсіз'],
+    ['слабый', 'әлсіз'],
+    ['завершено', 'аяқталды'],
+    ['в работе', 'орындалуда'],
+    ['темы силлабуса', 'силлабус тақырыптары'],
+    ['тем силлабуса', 'силлабус тақырыптары'],
+    ['по темам силлабуса', 'силлабус тақырыптары бойынша'],
+    ['основание плана', 'жоспар негізі'],
+    ['маршрут восстановления', 'үлгерімді қалпына келтіру маршруты'],
+    ['микроурок', 'микросабақ'],
+    ['мини-тест', 'шағын тест'],
+    ['контрольная точка', 'бақылау нүктесі'],
+    ['следующий шаг', 'келесі қадам'],
+    ['ближайшее действие', 'келесі қадам'],
+    ['профиль пользователя', 'пайдаланушы профилі'],
+    ['последний вход', 'соңғы кіру'],
     ['Искусственный интеллект', 'Жасанды интеллект'],
     ['образовательная платформа', 'білім беру платформасы'],
     ['индивидуальный план', 'жеке жоспар'],
@@ -439,7 +526,7 @@ const FALLBACK_REPLACEMENTS: Record<Exclude<Lang, 'ru'>, Array<[string, string]>
     ['сильные стороны', 'күшті жақтар'],
     ['требуют внимания', 'назар аударуды қажет етеді'],
     ['тема', 'тақырып'],
-    ['темы', 'тақырып'],
+    ['темы', 'тақырыптар'],
     ['тем', 'тақырып'],
     ['области для улучшения', 'жақсарту бағыттары'],
     ['риски', 'тәуекелдер'],
@@ -901,12 +988,41 @@ function shouldUseFallbackTranslation(text: string) {
   if (text.length > 220) return false
   if (/@|https?:\/\/|www\.|\/api\/|[{}<>]/i.test(text)) return false
   if (/^\s*[\d\s.,:+#№-]+\s*$/.test(text)) return false
+  if (looksLikeProtectedValue(text)) return false
 
   const words = text.split(/\s+/).filter(Boolean)
   if (words.length > 14 && /[.!?…]/.test(text)) return false
   if (words.length > 22) return false
 
   return true
+}
+
+function looksLikeProtectedValue(text: string) {
+  const value = text.trim()
+  if (!value) return true
+
+  if (/^[A-ZА-ЯӘІҒҚҢӨҰҮҺ]{2,}-?\d{2,}(?:-\d+)?$/u.test(value)) return true
+  if (/^[A-ZА-ЯӘІҒҚҢӨҰҮҺ]{2,}-\d{2,}-\d{2,}$/u.test(value)) return true
+  if (/^[\w.-]+@[\w.-]+\.[A-Za-z]{2,}$/u.test(value)) return true
+
+  const words = value.split(/\s+/).filter(Boolean)
+  const uiWords = new Set([
+    'профиль', 'страница', 'раздел', 'сводка', 'активность', 'последний', 'вход',
+    'жоспар', 'бет', 'бөлім', 'белсенділік', 'соңғы', 'кіру',
+  ])
+  const lowerWords = words.map(word => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+  if (lowerWords.some(word => uiWords.has(word))) return false
+
+  if (words.length >= 2 && words.length <= 5) {
+    const nameLike = words.every(word => /^[A-ZА-ЯӘІҒҚҢӨҰҮҺ][a-zа-яәіңғүұқөһіё'-]+$/u.test(word))
+    if (nameLike) return true
+  }
+
+  if (/^[A-Z][A-Za-z0-9 +/#:().-]{2,}$/u.test(value) && /[A-Z][a-z]/.test(value)) {
+    return true
+  }
+
+  return false
 }
 
 export function repairMojibake(input: string): string {
@@ -966,12 +1082,20 @@ function buildSortedFallback(lang: Exclude<Lang, 'ru'>) {
 
 function replaceCaseAware(input: string, source: string, target: string): string {
   const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const regex = new RegExp(escaped, 'giu')
+  const startsWithWord = /^[\p{L}\p{N}]/u.test(source)
+  const endsWithWord = /[\p{L}\p{N}]$/u.test(source)
+  const pattern = `${startsWithWord ? '(^|[^\\p{L}\\p{N}])' : ''}(${escaped})${endsWithWord ? '(?=$|[^\\p{L}\\p{N}])' : ''}`
+  const regex = new RegExp(pattern, 'giu')
 
-  return input.replace(regex, (match) => {
+  return input.replace(regex, (...args) => {
+    const prefix = startsWithWord ? args[1] as string : ''
+    const match = startsWithWord ? args[2] as string : args[1] as string
+    const translated = (() => {
     if (match === match.toUpperCase()) return target.toUpperCase()
     if (match[0] === match[0].toUpperCase()) return target.charAt(0).toUpperCase() + target.slice(1)
     return target
+    })()
+    return `${prefix}${translated}`
   })
 }
 

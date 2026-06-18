@@ -1,14 +1,34 @@
 /**
- * useGeminiLive — React hook for Gemini 2.0 Flash Live API
+ * useGeminiLive — React hook for Gemini Live API
  * Bidirectional audio streaming with function calling.
  */
 import { useRef, useState, useCallback, useEffect } from 'react'
 import { MicrophoneRecorder, PCMAudioPlayer } from './audioUtils'
 
 // ─────────────────────────── CONFIG ───────────────────────────
-const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY || ''
-const WS_URL = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${GEMINI_API_KEY}`
-const MODEL = 'models/gemini-2.5-flash-native-audio-preview-12-2025'
+const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY
+const getGeminiLiveWsUrl = (apiKey: string) =>
+  `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`
+
+export const GEMINI_LIVE_MODELS = [
+  {
+    id: 'models/gemini-3.1-flash-live-preview',
+    label: 'Gemini 3.1 Live',
+    badge: 'New',
+  },
+  {
+    id: 'models/gemini-2.5-flash-native-audio-preview-12-2025',
+    label: 'Gemini 2.5 Native',
+    badge: 'Classic',
+  },
+] as const
+
+export type GeminiLiveModelId = typeof GEMINI_LIVE_MODELS[number]['id']
+export const DEFAULT_GEMINI_LIVE_MODEL: GeminiLiveModelId = 'models/gemini-3.1-flash-live-preview'
+
+function normalizeGeminiLiveModel(model: string): string {
+  return model.startsWith('models/') ? model : `models/${model}`
+}
 
 // ─────────────────────────── TYPES ───────────────────────────
 export type ConnectionState =
@@ -34,6 +54,7 @@ export interface ToolCallPayload {
 
 export interface UseGeminiLiveOptions {
   systemInstruction: string
+  model?: GeminiLiveModelId | string
   tools: object[]
   onToolCall: (call: ToolCallPayload) => Promise<string>
   onTranscript?: (entry: TranscriptEntry) => void
@@ -43,6 +64,7 @@ export interface UseGeminiLiveOptions {
 // ─────────────────────────── HOOK ───────────────────────────
 export function useGeminiLive({
   systemInstruction,
+  model = DEFAULT_GEMINI_LIVE_MODEL,
   tools,
   onToolCall,
   onTranscript,
@@ -268,15 +290,15 @@ export function useGeminiLive({
 
   // ── Connect to Gemini Live ─────────────────────────────────
   const connect = useCallback(async () => {
+    // If already connected or connecting, skip
+    if (wsRef.current && wsRef.current.readyState <= WebSocket.OPEN) return
     if (!GEMINI_API_KEY) {
-      const errText = 'VITE_GEMINI_API_KEY is not configured'
-      lastErrorRef.current = errText
-      setLastError(errText)
+      const error = 'VITE_GEMINI_API_KEY is not configured'
+      lastErrorRef.current = error
+      setLastError(error)
       updateState('error')
       return
     }
-    // If already connected or connecting, skip
-    if (wsRef.current && wsRef.current.readyState <= WebSocket.OPEN) return
     // Clean up any stale WS that might be in CLOSING state
     if (wsRef.current) {
       wsRef.current.onclose = null
@@ -297,7 +319,7 @@ export function useGeminiLive({
       console.warn('[Gemini Live] PCMAudioPlayer init error (non-fatal):', e)
     }
 
-    const ws = new WebSocket(WS_URL)
+    const ws = new WebSocket(getGeminiLiveWsUrl(GEMINI_API_KEY))
     wsRef.current = ws
 
     ws.onopen = () => {
@@ -306,7 +328,7 @@ export function useGeminiLive({
       ws.send(
         JSON.stringify({
           setup: {
-            model: MODEL,
+            model: normalizeGeminiLiveModel(model),
             generationConfig: {
               responseModalities: ['AUDIO'],
               speechConfig: {
@@ -359,7 +381,7 @@ export function useGeminiLive({
         updateState('disconnected')
       }
     }
-  }, [systemInstruction, tools, handleMessage, updateState])
+  }, [systemInstruction, model, tools, handleMessage, updateState])
 
   // ── Disconnect ─────────────────────────────────────────────
   const disconnect = useCallback(() => {
@@ -420,10 +442,7 @@ export function useGeminiLive({
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return
     wsRef.current.send(
       JSON.stringify({
-        clientContent: {
-          turns: [{ parts: [{ text }], role: 'user' }],
-          turnComplete: true,
-        },
+        realtimeInput: { text },
       })
     )
     addTranscript({ role: 'user', text, timestamp: new Date() })

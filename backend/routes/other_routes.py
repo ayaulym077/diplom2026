@@ -2,11 +2,12 @@
 API маршруты: посты, чаты, пользователи, курсы, бонусы, расписание, админ.
 """
 from datetime import datetime, timedelta
-from typing import Optional, List
+from typing import Optional, List, Any
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, or_, func, delete
 from pydantic import BaseModel, Field
+from loguru import logger
 
 from database.connection import get_db
 from config.settings import settings
@@ -305,6 +306,107 @@ async def _ensure_teacher_can_grade(
         raise HTTPException(status_code=403, detail="Преподаватель не ведет этот предмет в группе студента")
 
     return student
+
+
+def _parse_grade_datetime(value: Optional[str]) -> datetime:
+    if not value:
+        return datetime.utcnow()
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).replace(tzinfo=None)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Неверная дата оценки")
+
+
+def _infer_week_from_date(graded_at: datetime, semester: SemesterType, academic_year: str) -> Optional[int]:
+    try:
+        start_year = int(str(academic_year).split("-")[0])
+    except (TypeError, ValueError):
+        start_year = graded_at.year if graded_at.month >= 8 else graded_at.year - 1
+
+    if semester == SemesterType.SPRING:
+        semester_start = datetime(start_year + 1, 2, 1)
+    elif semester == SemesterType.SUMMER:
+        semester_start = datetime(start_year + 1, 6, 1)
+    else:
+        semester_start = datetime(start_year, 9, 1)
+
+    week = ((graded_at.date() - semester_start.date()).days // 7) + 1
+    return max(1, min(15, week))
+
+
+def _grade_datetime_for_week(academic_year: str, semester: SemesterType, week_number: int) -> datetime:
+    try:
+        start_year = int(str(academic_year).split("-")[0])
+    except (TypeError, ValueError):
+        start_year = datetime.utcnow().year
+
+    if semester == SemesterType.SPRING:
+        semester_start = datetime(start_year + 1, 2, 1, 12)
+    elif semester == SemesterType.SUMMER:
+        semester_start = datetime(start_year + 1, 6, 1, 12)
+    else:
+        semester_start = datetime(start_year, 9, 1, 12)
+
+    week = max(1, min(15, int(week_number)))
+    return semester_start + timedelta(days=(week - 1) * 7 + 2)
+
+
+async def _infer_topic_id_for_grade(
+    db: AsyncSession,
+    subject_id: int,
+    week_number: Optional[int],
+    topic_id: Optional[int] = None,
+) -> Optional[int]:
+    if topic_id or not week_number:
+        return topic_id
+
+    topic_result = await db.execute(
+        select(Topic)
+        .where(
+            Topic.subject_id == subject_id,
+            Topic.order_num == week_number,
+            Topic.is_active == True,
+        )
+        .order_by(Topic.id)
+        .limit(1)
+    )
+    topic = topic_result.scalar_one_or_none()
+    return topic.id if topic else None
+
+
+async def _resolve_teacher_for_grade(
+    db: AsyncSession,
+    current_user: User,
+    subject_id: int,
+) -> TeacherProfile:
+    own_result = await db.execute(
+        select(TeacherProfile).where(TeacherProfile.user_id == current_user.id)
+    )
+    own_teacher = own_result.scalar_one_or_none()
+    if own_teacher:
+        return own_teacher
+
+    if not _is_admin_like(current_user):
+        raise HTTPException(status_code=400, detail="Профиль преподавателя не найден")
+
+    assigned_result = await db.execute(
+        select(TeacherProfile)
+        .join(teacher_subjects, teacher_subjects.c.teacher_id == TeacherProfile.id)
+        .where(teacher_subjects.c.subject_id == subject_id, TeacherProfile.is_active == True)
+        .order_by(TeacherProfile.id)
+        .limit(1)
+    )
+    assigned_teacher = assigned_result.scalar_one_or_none()
+    if assigned_teacher:
+        return assigned_teacher
+
+    fallback_result = await db.execute(
+        select(TeacherProfile).where(TeacherProfile.is_active == True).order_by(TeacherProfile.id).limit(1)
+    )
+    fallback_teacher = fallback_result.scalar_one_or_none()
+    if not fallback_teacher:
+        raise HTTPException(status_code=400, detail="Нет активного преподавателя для записи оценки")
+    return fallback_teacher
 
 
 def _grade_percent(score: float, max_score: float) -> float:
@@ -912,10 +1014,18 @@ async def get_users(
 class UserUpdateBody(BaseModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    middle_name: Optional[str] = None
     role: Optional[str] = None
     is_active: Optional[bool] = None
     email: Optional[str] = None
     phone: Optional[str] = None
+
+
+class SelfUserUpdateBody(BaseModel):
+    email: Optional[str] = None
+    bio: Optional[str] = None
+    social_links: Optional[dict[str, Any]] = None
+    preferred_language: Optional[str] = None
 
 
 @users_router.put("/{user_id}")
@@ -934,6 +1044,8 @@ async def update_user(
         user.first_name = body.first_name
     if body.last_name is not None:
         user.last_name = body.last_name
+    if body.middle_name is not None:
+        user.middle_name = body.middle_name
     if body.role is not None:
         try:
             user.role = UserRole(body.role)
@@ -948,6 +1060,36 @@ async def update_user(
     await db.commit()
     await db.refresh(user)
     return _user_full(user)
+
+
+@users_router.patch("/me")
+async def update_me(
+    body: SelfUserUpdateBody,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if body.email is not None:
+        normalized_email = body.email.strip().lower()
+        if normalized_email:
+            existing = await db.execute(
+                select(User).where(User.email == normalized_email, User.id != current_user.id)
+            )
+            if existing.scalar_one_or_none():
+                raise HTTPException(status_code=400, detail="Email already exists")
+            current_user.email = normalized_email
+        else:
+            current_user.email = None
+
+    if body.bio is not None:
+        current_user.bio = body.bio
+    if body.social_links is not None:
+        current_user.social_links = body.social_links
+    if body.preferred_language is not None:
+        current_user.preferred_language = body.preferred_language
+
+    await db.commit()
+    await db.refresh(current_user)
+    return _user_full(current_user)
 
 
 @users_router.delete("/{user_id}")
@@ -1688,6 +1830,22 @@ class GradeCreateBody(BaseModel):
     academic_year: str = "2024-2025"
     semester: str = "fall"
     week_number: Optional[int] = None
+    graded_at: Optional[str] = None
+
+
+class WeeklyGradeItem(BaseModel):
+    student_id: int
+    score: Optional[float] = None
+    comment: Optional[str] = None
+
+
+class WeeklyBulkGradeBody(BaseModel):
+    group_id: int
+    subject_id: int
+    week_number: int = Field(..., ge=1, le=15)
+    grades: List[WeeklyGradeItem]
+    academic_year: str = "2025-2026"
+    semester: str = "fall"
 
 
 @grades_router.get("/")
@@ -1764,22 +1922,13 @@ async def create_grade(
     """Создать оценку (для преподавателей и админов)."""
     if current_user.role not in (UserRole.TEACHER, UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.DEPARTMENT_HEAD):
         raise HTTPException(status_code=403, detail="Нет прав для выставления оценок")
-    # Получаем teacher_profile текущего пользователя
-    teacher_result = await db.execute(
-        select(TeacherProfile).where(TeacherProfile.user_id == current_user.id)
-    )
-    teacher = teacher_result.scalar_one_or_none()
-    if not teacher:
-        raise HTTPException(status_code=400, detail="Профиль преподавателя не найден")
+    teacher = await _resolve_teacher_for_grade(db, current_user, body.subject_id)
     teacher_id = teacher.id
 
     if body.max_score <= 0:
         raise HTTPException(status_code=400, detail="max_score must be greater than 0")
     if body.score < 0 or body.score > body.max_score:
         raise HTTPException(status_code=400, detail="score must be between 0 and max_score")
-    await _ensure_teacher_can_grade(
-        db, current_user, teacher, body.student_id, body.subject_id, body.topic_id
-    )
 
     from models.education import GradeType, SemesterType
     try:
@@ -1791,11 +1940,21 @@ async def create_grade(
     except ValueError:
         sem = SemesterType.FALL
 
+    graded_at = _parse_grade_datetime(body.graded_at)
+    week_number = body.week_number
+    if gt == GradeType.WEEKLY and not week_number:
+        week_number = _infer_week_from_date(graded_at, sem, body.academic_year)
+
+    topic_id = await _infer_topic_id_for_grade(db, body.subject_id, week_number, body.topic_id)
+    await _ensure_teacher_can_grade(
+        db, current_user, teacher, body.student_id, body.subject_id, topic_id
+    )
+
     grade = Grade(
         student_id=body.student_id,
         subject_id=body.subject_id,
         teacher_id=teacher_id,
-        topic_id=body.topic_id,
+        topic_id=topic_id,
         grade_type=gt,
         score=body.score,
         max_score=body.max_score,
@@ -1803,7 +1962,8 @@ async def create_grade(
         comment=body.comment,
         academic_year=body.academic_year,
         semester=sem,
-        week_number=body.week_number,
+        week_number=week_number,
+        graded_at=graded_at,
     )
     db.add(grade)
     await db.flush()
@@ -2521,21 +2681,29 @@ async def get_my_groups(
     db: AsyncSession = Depends(get_db),
 ):
     """Группы: кураторство + группы в которых преподаватель ведёт предметы."""
-    if current_user.role not in (UserRole.TEACHER, UserRole.CURATOR, UserRole.DEAN, UserRole.DEPARTMENT_HEAD):
+    if current_user.role not in (
+        UserRole.TEACHER, UserRole.CURATOR, UserRole.DEAN, UserRole.DEPARTMENT_HEAD,
+        UserRole.ADMIN, UserRole.SUPER_ADMIN,
+    ):
         raise HTTPException(status_code=403, detail="Только преподаватели")
 
     # 1. Groups where curator
-    groups_r = await db.execute(
-        select(Group).where(Group.curator_id == current_user.id, Group.is_active == True)
-    )
+    if _is_admin_like(current_user):
+        groups_r = await db.execute(select(Group).where(Group.is_active == True))
+    else:
+        groups_r = await db.execute(
+            select(Group).where(Group.curator_id == current_user.id, Group.is_active == True)
+        )
     curator_groups = groups_r.scalars().all()
     group_ids = {g.id for g in curator_groups}
     group_map = {g.id: g for g in curator_groups}
     curator_group_ids = set(group_ids)
 
     # 2. Groups where teacher teaches via schedule
-    tp_r = await db.execute(select(TeacherProfile).where(TeacherProfile.user_id == current_user.id))
-    tp = tp_r.scalar_one_or_none()
+    tp = None
+    if not _is_admin_like(current_user):
+        tp_r = await db.execute(select(TeacherProfile).where(TeacherProfile.user_id == current_user.id))
+        tp = tp_r.scalar_one_or_none()
     if tp:
         from models.education import Schedule as Sched
         sched_r = await db.execute(
@@ -2552,6 +2720,18 @@ async def get_my_groups(
     result = []
     for gid in sorted(group_ids):
         g = group_map[gid]
+        if _is_admin_like(current_user):
+            subject_rows = await db.execute(
+                select(Schedule.subject_id)
+                .where(Schedule.group_id == g.id, Schedule.is_active == True)
+                .distinct()
+            )
+            group_subject_ids = sorted({row[0] for row in subject_rows.all()})
+        elif tp:
+            group_subject_ids = sorted(await _teacher_allowed_subject_ids_for_group(db, tp, current_user, g.id))
+        else:
+            group_subject_ids = []
+
         sp_r = await db.execute(
             select(StudentProfile).where(StudentProfile.group_id == g.id, StudentProfile.is_active == True)
         )
@@ -2589,6 +2769,7 @@ async def get_my_groups(
             "student_count": len(students),
             "max_students": g.max_students,
             "is_curator": gid in curator_group_ids,
+            "subject_ids": group_subject_ids,
             "students": student_list,
         })
 
@@ -2601,8 +2782,26 @@ async def get_my_subjects(
     db: AsyncSession = Depends(get_db),
 ):
     """Предметы, которые ведёт текущий преподаватель."""
-    if current_user.role not in (UserRole.TEACHER, UserRole.CURATOR, UserRole.DEAN, UserRole.DEPARTMENT_HEAD):
+    if current_user.role not in (
+        UserRole.TEACHER, UserRole.CURATOR, UserRole.DEAN, UserRole.DEPARTMENT_HEAD,
+        UserRole.ADMIN, UserRole.SUPER_ADMIN,
+    ):
         raise HTTPException(status_code=403, detail="Только преподаватели")
+
+    if _is_admin_like(current_user):
+        rows = await db.execute(
+            select(Subject).where(Subject.is_active == True).order_by(Subject.name)
+        )
+        return [
+            {
+                "id": s.id,
+                "name": s.name,
+                "code": s.code,
+                "credits": s.credits,
+                "semester": s.semester.value if s.semester else None,
+            }
+            for s in rows.scalars().all()
+        ]
 
     tp_r = await db.execute(select(TeacherProfile).where(TeacherProfile.user_id == current_user.id))
     tp = tp_r.scalar_one_or_none()
@@ -2627,29 +2826,39 @@ async def get_my_students(
     db: AsyncSession = Depends(get_db),
 ):
     """Все студенты из групп куратора И из групп, в которых препод ведёт предметы."""
-    if current_user.role not in (UserRole.TEACHER, UserRole.CURATOR, UserRole.DEAN, UserRole.DEPARTMENT_HEAD):
+    if current_user.role not in (
+        UserRole.TEACHER, UserRole.CURATOR, UserRole.DEAN, UserRole.DEPARTMENT_HEAD,
+        UserRole.ADMIN, UserRole.SUPER_ADMIN,
+    ):
         raise HTTPException(status_code=403, detail="Только преподаватели")
 
-    # Curator groups
-    groups_r = await db.execute(
-        select(Group).where(Group.curator_id == current_user.id, Group.is_active == True)
-    )
-    g_ids = {g.id for g in groups_r.scalars().all()}
-
-    # Taught groups via schedule
-    tp_r = await db.execute(select(TeacherProfile).where(TeacherProfile.user_id == current_user.id))
-    tp = tp_r.scalar_one_or_none()
-    if tp:
-        from models.education import Schedule as Sched
-        sched_r = await db.execute(
-            select(Sched.group_id).where(Sched.teacher_id == tp.id, Sched.is_active == True).distinct()
+    if _is_admin_like(current_user):
+        if group_id:
+            g_ids = {group_id}
+        else:
+            groups_r = await db.execute(select(Group.id).where(Group.is_active == True))
+            g_ids = {row[0] for row in groups_r.all()}
+    else:
+        # Curator groups
+        groups_r = await db.execute(
+            select(Group).where(Group.curator_id == current_user.id, Group.is_active == True)
         )
-        g_ids |= {r[0] for r in sched_r.all()}
+        g_ids = {g.id for g in groups_r.scalars().all()}
 
-    if group_id and group_id in g_ids:
-        g_ids = {group_id}
-    elif not g_ids:
-        return []
+        # Taught groups via schedule
+        tp_r = await db.execute(select(TeacherProfile).where(TeacherProfile.user_id == current_user.id))
+        tp = tp_r.scalar_one_or_none()
+        if tp:
+            from models.education import Schedule as Sched
+            sched_r = await db.execute(
+                select(Sched.group_id).where(Sched.teacher_id == tp.id, Sched.is_active == True).distinct()
+            )
+            g_ids |= {r[0] for r in sched_r.all()}
+
+        if group_id and group_id in g_ids:
+            g_ids = {group_id}
+        elif not g_ids:
+            return []
 
     # Load group names
     grp_r = await db.execute(select(Group).where(Group.id.in_(g_ids)))
@@ -2767,18 +2976,23 @@ async def teacher_add_grade(
     """Добавить оценку студенту. Тело: {student_id, subject_id, grade_type, score, comment}."""
     from models.education import Grade, GradeType, SemesterType
 
-    if current_user.role not in (UserRole.TEACHER, UserRole.CURATOR, UserRole.DEAN, UserRole.DEPARTMENT_HEAD):
+    if current_user.role not in (
+        UserRole.TEACHER, UserRole.CURATOR, UserRole.DEAN, UserRole.DEPARTMENT_HEAD,
+        UserRole.ADMIN, UserRole.SUPER_ADMIN,
+    ):
         raise HTTPException(status_code=403, detail="Только преподаватели могут выставлять оценки")
-
-    tp_r = await db.execute(select(TeacherProfile).where(TeacherProfile.user_id == current_user.id))
-    tp = tp_r.scalar_one_or_none()
-    if not tp:
-        raise HTTPException(status_code=400, detail="Профиль преподавателя не найден")
 
     try:
         gt = GradeType(body.get("grade_type", "classwork"))
     except ValueError:
         gt = GradeType.CLASSWORK
+
+    academic_year = body.get("academic_year", "2025-2026")
+    try:
+        sem = SemesterType(body.get("semester", "fall"))
+    except ValueError:
+        sem = SemesterType.FALL
+    graded_at = _parse_grade_datetime(body.get("graded_at"))
 
     score = float(body.get("score", 0))
     max_score = float(body.get("max_score", 100))
@@ -2788,6 +3002,7 @@ async def teacher_add_grade(
         raise HTTPException(status_code=400, detail="Оценка должна быть от 0 до 100")
 
     subject_id = int(body["subject_id"])
+    tp = await _resolve_teacher_for_grade(db, current_user, subject_id)
     topic_id = body.get("topic_id")
     if topic_id in ("", None):
         topic_id = None
@@ -2802,15 +3017,14 @@ async def teacher_add_grade(
         week_number = None
     else:
         week_number = int(week_number)
+    if gt == GradeType.WEEKLY and not week_number:
+        week_number = _infer_week_from_date(graded_at, sem, academic_year)
+
+    topic_id = await _infer_topic_id_for_grade(db, subject_id, week_number, topic_id)
 
     await _ensure_teacher_can_grade(
         db, current_user, tp, int(body["student_id"]), subject_id, topic_id
     )
-
-    try:
-        sem = SemesterType(body.get("semester", "fall"))
-    except ValueError:
-        sem = SemesterType.FALL
 
     grade = Grade(
         student_id=int(body["student_id"]),
@@ -2822,10 +3036,10 @@ async def teacher_add_grade(
         max_score=max_score,
         weight=float(body.get("weight", 1.0)),
         comment=body.get("comment"),
-        academic_year=body.get("academic_year", "2025-2026"),
+        academic_year=academic_year,
         semester=sem,
         week_number=week_number,
-        graded_at=datetime.utcnow(),
+        graded_at=graded_at,
     )
     db.add(grade)
     await db.flush()
@@ -2839,6 +3053,142 @@ async def teacher_add_grade(
     await detect_grade_anomaly(db, tp.id, int(body["student_id"]), subject_id, score)
 
     return {"id": grade.id, "score": grade.score, "grade_type": grade.grade_type.value, "student_gpa": new_gpa}
+
+
+@grades_router.post("/weekly-bulk")
+@teacher_router.post("/grades/weekly-bulk")
+async def teacher_bulk_weekly_grades(
+    body: WeeklyBulkGradeBody,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Сохранить оценки из журнальной таблицы: предмет + неделя + баллы студентов."""
+    from models.education import Grade, GradeType, SemesterType
+
+    logger.info(
+        "Bulk weekly grades requested user={} role={} group={} subject={} week={} items={}",
+        current_user.id,
+        current_user.role.value if current_user.role else None,
+        body.group_id,
+        body.subject_id,
+        body.week_number,
+        len(body.grades),
+    )
+
+    if current_user.role not in (
+        UserRole.TEACHER, UserRole.CURATOR, UserRole.DEAN, UserRole.DEPARTMENT_HEAD,
+        UserRole.ADMIN, UserRole.SUPER_ADMIN,
+    ):
+        raise HTTPException(status_code=403, detail="Только преподаватели могут выставлять оценки")
+
+    try:
+        sem = SemesterType(body.semester)
+    except ValueError:
+        sem = SemesterType.FALL
+
+    teacher_profile = await _resolve_teacher_for_grade(db, current_user, body.subject_id)
+    topic_id = await _infer_topic_id_for_grade(db, body.subject_id, body.week_number, None)
+    graded_at = _grade_datetime_for_week(body.academic_year, sem, body.week_number)
+
+    saved: list[Grade] = []
+    changed: list[Grade] = []
+    affected_student_ids: set[int] = set()
+
+    for item in body.grades:
+        if item.score is None:
+            continue
+
+        score = float(item.score)
+        if score < 0 or score > 100:
+            raise HTTPException(status_code=400, detail="Оценка должна быть от 0 до 100")
+
+        student = await _ensure_teacher_can_grade(
+            db, current_user, teacher_profile, item.student_id, body.subject_id, topic_id
+        )
+        if student.group_id != body.group_id:
+            raise HTTPException(status_code=400, detail="Студент не входит в выбранную группу")
+
+        existing_result = await db.execute(
+            select(Grade)
+            .where(
+                Grade.student_id == item.student_id,
+                Grade.subject_id == body.subject_id,
+                Grade.week_number == body.week_number,
+                Grade.grade_type == GradeType.WEEKLY,
+            )
+            .order_by(Grade.id.desc())
+            .limit(1)
+        )
+        grade = existing_result.scalar_one_or_none()
+
+        is_changed = True
+        if grade:
+            is_changed = (
+                abs(float(grade.score) - score) > 0.0001
+                or grade.topic_id != topic_id
+                or (grade.comment or None) != (item.comment or None)
+            )
+            grade.teacher_id = teacher_profile.id
+            grade.topic_id = topic_id
+            grade.score = score
+            grade.max_score = 100
+            grade.weight = 1.0
+            grade.comment = item.comment
+            grade.academic_year = body.academic_year
+            grade.semester = sem
+            grade.graded_at = graded_at
+        else:
+            grade = Grade(
+                student_id=item.student_id,
+                subject_id=body.subject_id,
+                teacher_id=teacher_profile.id,
+                topic_id=topic_id,
+                grade_type=GradeType.WEEKLY,
+                score=score,
+                max_score=100,
+                weight=1.0,
+                comment=item.comment,
+                academic_year=body.academic_year,
+                semester=sem,
+                week_number=body.week_number,
+                graded_at=graded_at,
+            )
+            db.add(grade)
+
+        saved.append(grade)
+        affected_student_ids.add(item.student_id)
+        if is_changed:
+            changed.append(grade)
+
+    await db.flush()
+
+    gpa_by_student: dict[int, float] = {}
+    for student_id in affected_student_ids:
+        gpa_by_student[student_id] = await _recalculate_student_gpa(db, student_id)
+
+    for grade in changed:
+        await _add_grade_notifications(db, grade)
+
+    await db.commit()
+
+    logger.info(
+        "Bulk weekly grades saved user={} group={} subject={} week={} saved={} changed={}",
+        current_user.id,
+        body.group_id,
+        body.subject_id,
+        body.week_number,
+        len(saved),
+        len(changed),
+    )
+
+    return {
+        "saved": len(saved),
+        "changed": len(changed),
+        "week_number": body.week_number,
+        "topic_id": topic_id,
+        "student_gpa": gpa_by_student,
+    }
 
 
 @teacher_router.get("/groups/{group_id}/grades")
@@ -3116,7 +3466,7 @@ async def admin_update_user(
     user = await db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
-    for fld in ("first_name", "last_name", "email", "phone"):
+    for fld in ("first_name", "last_name", "middle_name", "email", "phone"):
         val = getattr(body, fld, None)
         if val is not None:
             setattr(user, fld, val)

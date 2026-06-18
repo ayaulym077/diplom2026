@@ -90,6 +90,7 @@ const teacherMobileNav: NavItem[] = [
         children: [
             { name: 'Аналитика', href: '/ai/analysis', icon: ChartBarIcon },
             { name: 'Ассистент', href: '/ai/chat', icon: ChatBubbleBottomCenterTextIcon },
+            { name: 'Next Level', href: '/teacher/next-level', icon: CpuChipIcon },
         ]
     },
     { 
@@ -124,6 +125,7 @@ const adminMobileNav: NavItem[] = [
         children: [
             { name: 'Аналитика', href: '/ai/analysis', icon: ChartBarIcon },
             { name: 'Ассистент', href: '/ai/chat', icon: ChatBubbleBottomCenterTextIcon },
+            { name: 'Next Level', href: '/admin/next-level', icon: CpuChipIcon },
         ]
     },
     { 
@@ -160,6 +162,7 @@ const navKeyByHref: Record<string, string> = {
     '/teacher/attendance': 'nav.attendance',
     '/teacher/students': 'nav.my_students',
     '/teacher/subjects': 'nav.my_subjects',
+    '/teacher/next-level': 'nav.next_level_ai',
     '/admin': 'nav.dashboard',
     '/admin/users': 'nav.users',
     '/admin/api-keys': 'nav.keys',
@@ -168,6 +171,7 @@ const navKeyByHref: Record<string, string> = {
     '/groups': 'nav.groups',
     '/admin/grades': 'nav.grades',
     '/admin/reports': 'nav.reports',
+    '/admin/next-level': 'nav.next_level_ai',
 }
 
 export default function MobileBottomNav() {

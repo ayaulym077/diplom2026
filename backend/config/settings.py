@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
 
+    # Separate keys for Next Level EduAI features. Keep empty in code and set via .env.
+    NEXTLEVEL_GROQ_API_KEY: str = ""
+    NEXTLEVEL_GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+    NEXTLEVEL_GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    NEXTLEVEL_GEMINI_API_KEY: str = ""
+    NEXTLEVEL_GEMINI_MODEL: str = "gemini-2.5-flash"
+
     # Ollama (local)
     OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
     OLLAMA_MODEL: str = "llama3:latest"

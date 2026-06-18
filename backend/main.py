@@ -3,11 +3,12 @@ EduAI Platform - Главный файл приложения.
 Образовательная платформа с AI для анализа успеваемости.
 """
 import os
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 import time
 import traceback
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
@@ -18,6 +19,22 @@ import jwt
 
 from config.settings import settings
 from database.connection import init_db
+
+logger.remove()
+logger.add(
+    sys.stdout,
+    level="DEBUG" if settings.DEBUG else "INFO",
+    colorize=True,
+    enqueue=True,
+    backtrace=True,
+    diagnose=settings.DEBUG,
+    format=(
+        "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
+        "<level>{level:<7}</level> | "
+        "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
+        "<level>{message}</level>"
+    ),
+)
 
 # Базовая директория проекта
 BASE_DIR = Path(__file__).resolve().parent
@@ -44,6 +61,12 @@ async def lifespan(app: FastAPI):
         logger.info("Database initialized successfully")
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")
+
+    grade_bulk_routes = [
+        route.path for route in app.routes
+        if "weekly-bulk" in getattr(route, "path", "")
+    ]
+    logger.info(f"Grade bulk endpoints loaded: {grade_bulk_routes}")
     
     yield
     
@@ -92,6 +115,7 @@ from routes import (
     notifications_router,
     schedule_router,
     ai_router,
+    next_level_router,
     quiz_router,
     chat_router,
     posts_router,
@@ -117,6 +141,7 @@ app.include_router(grades_router, prefix="/api/grades", tags=["Grades"])
 app.include_router(notifications_router, prefix="/api/notifications", tags=["Notifications"])
 app.include_router(schedule_router, prefix="/api/schedule", tags=["Schedule"])
 app.include_router(ai_router, prefix="/api/ai", tags=["AI"])
+app.include_router(next_level_router, prefix="/api/next-level", tags=["Next Level AI"])
 app.include_router(quiz_router, prefix="/api/quiz", tags=["Quiz"])
 app.include_router(chat_router, prefix="/api/chat", tags=["Chat"])
 app.include_router(posts_router, prefix="/api/posts", tags=["Posts"])
@@ -151,6 +176,16 @@ def _request_user_id(request: StarletteRequest) -> str:
         return "anon"
 
 
+def _status_markup(status_code: int) -> tuple[str, str]:
+    if status_code >= 500:
+        return "error", f"<red><bold>{status_code}</bold></red>"
+    if status_code >= 400:
+        return "warning", f"<yellow><bold>{status_code}</bold></yellow>"
+    if status_code >= 300:
+        return "info", f"<cyan><bold>{status_code}</bold></cyan>"
+    return "info", f"<green><bold>{status_code}</bold></green>"
+
+
 class RequestLogMiddleware(BaseHTTPMiddleware):
     """Structured HTTP logs with user, path, status, and latency."""
 
@@ -161,28 +196,37 @@ class RequestLogMiddleware(BaseHTTPMiddleware):
 
         try:
             response = await call_next(request)
+        except HTTPException as exc:
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            level, status = _status_markup(exc.status_code)
+            log = getattr(logger.opt(colors=True), level)
+            path = request.url.path
+            if request.url.query:
+                path = f"{path}?{request.url.query}"
+            log(
+                f"HTTP <bold>{request.method}</bold> {path} -> {status} "
+                f"user=<magenta>{user_id}</magenta> ip={ip} {elapsed_ms:.1f}ms "
+                f"detail=<yellow>{exc.detail}</yellow>"
+            )
+            raise
         except Exception as exc:
             elapsed_ms = (time.perf_counter() - started) * 1000
-            logger.exception(
-                "HTTP {} {} -> 500 user={} ip={} {:.1f}ms error={}",
-                request.method,
-                request.url.path,
-                user_id,
-                ip,
-                elapsed_ms,
-                exc,
+            logger.opt(colors=True, exception=True).error(
+                f"HTTP <bold>{request.method}</bold> <red>{request.url.path}</red> -> "
+                f"<red><bold>500</bold></red> user=<magenta>{user_id}</magenta> "
+                f"ip={ip} <red>{elapsed_ms:.1f}ms</red> error={exc}"
             )
             raise
 
         elapsed_ms = (time.perf_counter() - started) * 1000
-        logger.info(
-            "HTTP {} {} -> {} user={} ip={} {:.1f}ms",
-            request.method,
-            request.url.path,
-            response.status_code,
-            user_id,
-            ip,
-            elapsed_ms,
+        level, status = _status_markup(response.status_code)
+        log = getattr(logger.opt(colors=True), level)
+        path = request.url.path
+        if request.url.query:
+            path = f"{path}?{request.url.query}"
+        log(
+            f"HTTP <bold>{request.method}</bold> {path} -> {status} "
+            f"user=<magenta>{user_id}</magenta> ip={ip} {elapsed_ms:.1f}ms"
         )
         return response
 
@@ -233,6 +277,20 @@ app.add_middleware(AuditMiddleware)
 # Обработчик ошибок для отладки
 from fastapi import Request
 from fastapi.responses import JSONResponse
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """Log handled API errors with their real detail for local debugging."""
+    logger.opt(colors=True).warning(
+        "HTTP error <bold>{}</bold> <yellow>{}</yellow> -> <yellow>{}</yellow> detail={}",
+        request.method,
+        request.url.path,
+        exc.status_code,
+        exc.detail,
+    )
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):

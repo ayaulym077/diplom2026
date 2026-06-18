@@ -8,7 +8,7 @@ from datetime import datetime, date
 from typing import Optional, List
 from sqlalchemy import (
     String, Integer, Boolean, DateTime, Date, Text, ForeignKey,
-    Float, Enum as SQLEnum, JSON, UniqueConstraint
+    Float, Enum as SQLEnum, JSON, UniqueConstraint, Index
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.connection import Base
@@ -42,6 +42,189 @@ class SessionEvent(Base):
     # click_speed_ms, pause_duration_s, time_of_day, etc.
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class BehaviorEvent(Base):
+    """Central event stream for the next-level individual plan algorithms."""
+    __tablename__ = "behavior_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    event_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    source: Mapped[str] = mapped_column(String(80), default="platform")
+    page_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+
+    subject_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("subjects.id", ondelete="SET NULL"), nullable=True)
+    topic_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("topics.id", ondelete="SET NULL"), nullable=True)
+    plan_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("individual_plans.id", ondelete="SET NULL"), nullable=True)
+    step_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("plan_steps.id", ondelete="SET NULL"), nullable=True)
+
+    session_id: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    value_float: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    event_metadata: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_behavior_events_user_created", "user_id", "created_at"),
+        Index("ix_behavior_events_user_type", "user_id", "event_type"),
+    )
+
+
+class RiskSnapshot(Base):
+    """Stored result of Predictive SOS scoring for staff dashboards."""
+    __tablename__ = "risk_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    risk_score: Mapped[float] = mapped_column(Float, default=0.0)
+    risk_level: Mapped[str] = mapped_column(String(20), default="ok")
+    signals: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    weak_topics: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    recommendations: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_risk_snapshots_user_created", "user_id", "created_at"),
+    )
+
+
+class BossBattleSession(Base):
+    """Gamified topic check: generated questions, HP and answer history."""
+    __tablename__ = "boss_battle_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    subject: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    topic: Mapped[str] = mapped_column(String(255), nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(40), default="adaptive")
+
+    hp: Mapped[int] = mapped_column(Integer, default=100)
+    current_index: Mapped[int] = mapped_column(Integer, default=0)
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+
+    questions: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    answers: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_boss_battle_user_created", "user_id", "created_at"),
+    )
+
+
+class DebateSession(Base):
+    """Socratic/skeptic debate around a topic explanation."""
+    __tablename__ = "debate_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    subject: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    topic: Mapped[str] = mapped_column(String(255), nullable=False)
+    thesis: Mapped[str] = mapped_column(Text, nullable=False)
+
+    questions: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    answers: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    feedback: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_debate_sessions_user_created", "user_id", "created_at"),
+    )
+
+
+class PanicSession(Base):
+    """AI anti-panic session with questions, answers and saved feedback."""
+    __tablename__ = "panic_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    subject: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    topic: Mapped[str] = mapped_column(String(255), nullable=False)
+    urgency: Mapped[str] = mapped_column(String(30), default="medium")
+
+    context: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    questions: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    answers: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    feedback: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_panic_sessions_user_created", "user_id", "created_at"),
+    )
+
+
+class IndependentWorkAssignment(Base):
+    """Teacher-announced RK / independent work window for a group."""
+    __tablename__ = "independent_work_assignments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    teacher_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("teacher_profiles.id", ondelete="SET NULL"), nullable=True)
+    group_id: Mapped[int] = mapped_column(Integer, ForeignKey("groups.id", ondelete="CASCADE"), nullable=False)
+    subject_id: Mapped[int] = mapped_column(Integer, ForeignKey("subjects.id", ondelete="CASCADE"), nullable=False)
+
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    work_type: Mapped[str] = mapped_column(String(40), default="rk1")
+    week_number: Mapped[int] = mapped_column(Integer, default=7)
+    instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="open")
+
+    opens_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    due_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_iw_assignments_group_status", "group_id", "status"),
+        Index("ix_iw_assignments_subject_week", "subject_id", "week_number"),
+    )
+
+
+class IndependentWork(Base):
+    """Student independent work / RK submission reviewed by AI and teacher."""
+    __tablename__ = "independent_works"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    assignment_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("independent_work_assignments.id", ondelete="SET NULL"), nullable=True)
+    subject_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("subjects.id", ondelete="SET NULL"), nullable=True)
+    teacher_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("teacher_profiles.id", ondelete="SET NULL"), nullable=True)
+
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    work_type: Mapped[str] = mapped_column(String(40), default="rk1")
+    content_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    file_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    original_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
+    ai_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    ai_feedback: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    teacher_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    teacher_comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="submitted")
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_independent_works_user_created", "user_id", "created_at"),
+        Index("ix_independent_works_assignment_user", "assignment_id", "user_id"),
+        Index("ix_independent_works_subject_status", "subject_id", "status"),
+    )
 
 
 class CognitiveSnapshot(Base):

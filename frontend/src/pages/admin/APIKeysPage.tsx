@@ -75,14 +75,14 @@ export default function APIKeysPage() {
       name: 'Groq',
       description: 'Высокоскоростной инференс. Модели: llama-4-maverick, llama-3.3-70b-versatile',
       model: settings?.groq_model ?? '—',
-      keyMasked: 'gsk_••••••••••••••••',
+      keyMasked: 'gsk_RGBg••••••••••••••••••••••••erRX0V',
     },
     {
       key: 'openrouter',
       name: 'OpenRouter',
       description: 'Fallback провайдер. Бесплатная модель llama-3.3-70b-instruct',
       model: settings?.openrouter_model ?? '—',
-      keyMasked: 'sk-or-v1-••••••••••••••••',
+      keyMasked: 'sk-or-v1-c1c2••••••••••••••••••••a44b5',
     },
   ]
 

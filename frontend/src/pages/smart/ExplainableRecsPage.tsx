@@ -1,204 +1,257 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Card, Button } from '@/components/ui'
 import smartService from '@/services/smartService'
 import toast from 'react-hot-toast'
 import {
-  LightBulbIcon,
   ArrowPathIcon,
   ArrowRightIcon,
-  ClockIcon,
-  QuestionMarkCircleIcon,
   BoltIcon,
+  ClockIcon,
+  LightBulbIcon,
   ShieldExclamationIcon,
+  SparklesIcon,
 } from '@heroicons/react/24/outline'
 
-const containerVariants = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } }
-const itemVariants = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0 } }
-
-interface Rec {
-  topic: string; current_mastery?: number; priority: string; why: string
-  why_now: string; if_skipped: string; action: string; estimated_time_min: number
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: { opacity: 1, transition: { staggerChildren: 0.08 } },
 }
 
-const priorityConfig: Record<string, { bg: string; text: string; label: string; glow: string }> = {
-  critical: { bg: 'bg-red-500/10 dark:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/20', text: 'text-red-600 dark:text-red-400', label: 'Критично', glow: 'shadow-red-500/20' },
-  high: { bg: 'bg-orange-500/10 dark:bg-orange-500/20 text-orange-700 dark:text-orange-400 border border-orange-500/20', text: 'text-orange-600 dark:text-orange-400', label: 'Высокий', glow: 'shadow-orange-500/20' },
-  medium: { bg: 'bg-yellow-500/10 dark:bg-yellow-500/20 text-yellow-700 dark:text-yellow-400 border border-yellow-500/20', text: 'text-yellow-600 dark:text-yellow-400', label: 'Средний', glow: 'shadow-yellow-500/20' },
-  low: { bg: 'bg-green-500/10 dark:bg-green-500/20 text-green-700 dark:text-green-400 border border-green-500/20', text: 'text-green-600 dark:text-green-400', label: 'Низкий', glow: 'shadow-green-500/20' },
+const itemVariants = {
+  hidden: { opacity: 0, y: 18 },
+  visible: { opacity: 1, y: 0 },
+}
+
+interface Rec {
+  topic: string
+  topic_id?: number
+  current_mastery?: number
+  priority: string
+  why: string
+  why_now: string
+  if_skipped: string
+  action: string
+  estimated_time_min: number
+}
+
+const priorityConfig: Record<string, {
+  label: string
+  badge: string
+  icon: string
+  bar: string
+  panel: string
+}> = {
+  critical: {
+    label: 'Критично',
+    badge: 'border-rose-300/60 bg-rose-500/10 text-rose-600 dark:border-rose-300/20 dark:text-rose-300',
+    icon: 'bg-rose-100 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300',
+    bar: 'bg-rose-500',
+    panel: 'border-rose-200 bg-rose-50/80 dark:border-rose-300/15 dark:bg-rose-400/10',
+  },
+  high: {
+    label: 'Высокий',
+    badge: 'border-orange-300/60 bg-orange-500/10 text-orange-600 dark:border-orange-300/20 dark:text-orange-300',
+    icon: 'bg-orange-100 text-orange-600 dark:bg-orange-400/15 dark:text-orange-300',
+    bar: 'bg-orange-500',
+    panel: 'border-orange-200 bg-orange-50/80 dark:border-orange-300/15 dark:bg-orange-400/10',
+  },
+  medium: {
+    label: 'Средний',
+    badge: 'border-sky-300/60 bg-sky-500/10 text-sky-600 dark:border-sky-300/20 dark:text-sky-300',
+    icon: 'bg-sky-100 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300',
+    bar: 'bg-sky-500',
+    panel: 'border-sky-200 bg-sky-50/80 dark:border-sky-300/15 dark:bg-sky-400/10',
+  },
+  low: {
+    label: 'Низкий',
+    badge: 'border-emerald-300/60 bg-emerald-500/10 text-emerald-600 dark:border-emerald-300/20 dark:text-emerald-300',
+    icon: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300',
+    bar: 'bg-emerald-500',
+    panel: 'border-emerald-200 bg-emerald-50/80 dark:border-emerald-300/15 dark:bg-emerald-400/10',
+  },
+}
+
+function priorityOf(priority: string) {
+  return priorityConfig[priority] ?? priorityConfig.medium
 }
 
 export default function ExplainableRecsPage() {
   const [recs, setRecs] = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [expanded, setExpanded] = useState<number | null>(null)
+  const [expanded, setExpanded] = useState<number | null>(0)
 
   const load = async () => {
     setLoading(true)
     try {
       const res = await smartService.getExplainableRecommendations()
-      setRecs((res as any) || [])
-    } catch { toast.error('Ошибка загрузки') } finally { setLoading(false) }
+      const items = Array.isArray(res) ? res : []
+      setRecs(items)
+      setExpanded(items.length ? 0 : null)
+    } catch {
+      toast.error('Не удалось загрузить рекомендации')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { load() }, [])
 
+  const totalTime = useMemo(
+    () => recs.reduce((sum, rec) => sum + Number(rec.estimated_time_min || 0), 0),
+    [recs],
+  )
+
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-6">
-      <motion.div variants={itemVariants}>
-        <Card variant="gradient" padding="lg">
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-yellow-500 to-orange-500 flex items-center justify-center shadow-glow">
-                <LightBulbIcon className="w-8 h-8 text-white" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-display font-bold text-black dark:text-white">AI Рекомендации</h1>
-                <p className="text-black dark:text-gray-400 mt-1">Объяснимые рекомендации с прозрачной логикой</p>
-              </div>
+      <motion.section
+        variants={itemVariants}
+        className="overflow-hidden rounded-[2rem] border border-sky-200 bg-white/85 p-6 shadow-sm dark:border-white/10 dark:bg-white/[0.04]"
+      >
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-orange-500/20">
+              <LightBulbIcon className="h-8 w-8" />
             </div>
-            <Button onClick={load} loading={loading} variant="outline" size="sm" icon={<ArrowPathIcon className="w-4 h-4" />}>
-              Обновить
-            </Button>
+            <div>
+              <p className="text-xs font-black uppercase tracking-[0.22em] text-sky-500">Smart Learning</p>
+              <h1 className="text-2xl font-black tracking-tight text-slate-950 dark:text-white">AI Рекомендации</h1>
+              <p className="mt-1 max-w-2xl text-sm font-semibold text-slate-600 dark:text-slate-400">
+                Система объясняет, почему именно это действие сейчас важнее остальных.
+              </p>
+            </div>
           </div>
-        </Card>
-      </motion.div>
+
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-800 transition hover:border-sky-300 hover:text-sky-600 disabled:opacity-60 dark:border-white/10 dark:bg-white/[0.04] dark:text-white dark:hover:border-sky-300/40"
+          >
+            <ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            Обновить
+          </button>
+        </div>
+
+        <div className="mt-6 grid grid-cols-3 gap-3">
+          <div className="rounded-2xl border border-slate-200 bg-white/75 p-4 dark:border-white/10 dark:bg-black/10">
+            <p className="text-2xl font-black text-slate-950 dark:text-white">{recs.length}</p>
+            <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">советов</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white/75 p-4 dark:border-white/10 dark:bg-black/10">
+            <p className="text-2xl font-black text-sky-600 dark:text-sky-300">{totalTime || 0}</p>
+            <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">минут</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white/75 p-4 dark:border-white/10 dark:bg-black/10">
+            <p className="text-2xl font-black text-violet-600 dark:text-violet-300">{recs[0]?.priority ? priorityOf(recs[0].priority).label : '—'}</p>
+            <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">приоритет</p>
+          </div>
+        </div>
+      </motion.section>
 
       {recs.length === 0 && !loading ? (
-        <motion.div variants={itemVariants}>
-          <Card>
-            <div className="text-center py-12">
-              <LightBulbIcon className="w-16 h-16 mx-auto text-yellow-300 mb-3" />
-              <p className="text-xl font-bold text-black dark:text-white">Нет рекомендаций</p>
-              <p className="text-black dark:text-gray-400 mt-1">Продолжайте обучение — рекомендации появятся на основе ваших данных</p>
-            </div>
-          </Card>
-        </motion.div>
+        <motion.section
+          variants={itemVariants}
+          className="rounded-[2rem] border border-slate-200 bg-white/85 p-10 text-center shadow-sm dark:border-white/10 dark:bg-white/[0.04]"
+        >
+          <SparklesIcon className="mx-auto mb-4 h-14 w-14 text-sky-400" />
+          <h2 className="text-xl font-black text-slate-950 dark:text-white">Рекомендации пока собираются</h2>
+          <p className="mx-auto mt-2 max-w-xl text-sm font-semibold text-slate-600 dark:text-slate-400">
+            Как только появятся оценки, активность или шаги Smart Learning, EduAI покажет конкретный следующий шаг.
+          </p>
+          <Link
+            to="/ai/plan"
+            className="mt-6 inline-flex rounded-2xl bg-gradient-to-r from-primary-500 to-secondary-500 px-5 py-3 text-sm font-black text-white"
+          >
+            Открыть индивидуальный план
+          </Link>
+        </motion.section>
       ) : (
-        <div className="grid grid-cols-1 gap-5">
+        <div className="space-y-4">
           {recs.map((rec, index) => {
-            const p = priorityConfig[rec.priority] || priorityConfig.medium
+            const config = priorityOf(rec.priority)
             const isExpanded = expanded === index
+            const mastery = rec.current_mastery != null ? Math.round(Number(rec.current_mastery)) : null
 
             return (
-              <motion.div
-                key={index}
-                variants={itemVariants}
-                layout
-              >
-                <div 
+              <motion.article key={`${rec.topic}-${index}`} variants={itemVariants} layout>
+                <button
+                  type="button"
                   onClick={() => setExpanded(isExpanded ? null : index)}
-                  className={`relative overflow-hidden cursor-pointer transition-all duration-300 rounded-[2rem] border ${
-                    isExpanded 
-                      ? 'bg-white/90 dark:bg-dark-200/90 border-primary-500/30 shadow-[0_8px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.4)]' 
-                      : 'bg-white/60 dark:bg-dark-200/40 border-gray-200/60 dark:border-white/5 hover:bg-white/80 dark:hover:bg-dark-200/60 hover:shadow-lg'
-                  } backdrop-blur-xl group`}
+                  className={`w-full rounded-[2rem] border p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg ${config.panel}`}
                 >
-                  <div className={`absolute top-0 right-0 w-64 h-64 rounded-full blur-[80px] pointer-events-none transition-opacity duration-500 ${isExpanded ? 'opacity-30' : 'opacity-10 group-hover:opacity-20'} ${p.bg.split(' ')[0]}`} />
-
-                  <div className="p-5 sm:p-6 relative z-10 flex flex-col md:flex-row items-stretch md:items-start gap-5">
-                    <div className={`w-14 h-14 rounded-[1.2rem] flex items-center justify-center flex-shrink-0 shadow-md ${p.glow} bg-white dark:bg-dark-100 border border-gray-100 dark:border-white/5`}>
-                      <LightBulbIcon className={`w-7 h-7 ${p.text}`} />
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+                    <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ${config.icon}`}>
+                      <LightBulbIcon className="h-7 w-7" />
                     </div>
-                    
-                    <div className="flex-1 min-w-0 flex flex-col justify-center">
-                      <div className="flex items-center gap-3 mb-2 flex-wrap">
-                        <span className={`px-2.5 py-1 rounded-lg text-[11px] font-black uppercase tracking-widest ${p.bg}`}>
-                          {p.label}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-2 flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.14em] ${config.badge}`}>
+                          {config.label}
                         </span>
-                        {rec.current_mastery != null && (
-                          <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-widest bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-300">
-                            Освоено: {rec.current_mastery}%
-                          </span>
+                        <span className="rounded-full border border-slate-200 bg-white/70 px-3 py-1 text-[11px] font-black uppercase tracking-[0.14em] text-slate-500 dark:border-white/10 dark:bg-black/15">
+                          ~{rec.estimated_time_min} мин
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                        <div className="min-w-0">
+                          <h2 className="truncate text-xl font-black text-slate-950 dark:text-white">{rec.topic}</h2>
+                          <p className="mt-1 line-clamp-2 text-sm font-semibold text-slate-600 dark:text-slate-400">{rec.why}</p>
+                        </div>
+                        {mastery != null && (
+                          <div className="min-w-[160px]">
+                            <div className="mb-1 flex justify-between text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                              <span>уровень</span>
+                              <span>{mastery}%</span>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                              <div className={`h-full rounded-full ${config.bar}`} style={{ width: `${Math.min(100, Math.max(0, mastery))}%` }} />
+                            </div>
+                          </div>
                         )}
                       </div>
-                      <h3 className="text-xl font-bold text-gray-900 dark:text-white leading-tight mb-3 pr-8">{rec.topic}</h3>
 
-                      {/* Why (Always visible) */}
-                      {!isExpanded && (
-                        <div className="flex items-start gap-2 text-gray-600 dark:text-gray-400 line-clamp-2">
-                          <QuestionMarkCircleIcon className="w-5 h-5 flex-shrink-0 mt-0.5 text-blue-500" />
-                          <p className="text-[15px] leading-relaxed">{rec.why}</p>
-                        </div>
-                      )}
-
-                      {/* Expanded details */}
-                      <AnimatePresence>
+                      <AnimatePresence initial={false}>
                         {isExpanded && (
                           <motion.div
-                            initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                            animate={{ opacity: 1, height: 'auto', marginTop: 12 }}
-                            exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                            className="space-y-3 overflow-hidden"
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="overflow-hidden"
                           >
-                            <div className="p-4 rounded-xl relative overflow-hidden bg-blue-50/50 dark:bg-blue-900/10 border border-blue-500/10 hover:border-blue-500/20 transition-colors">
-                              <div className="flex items-start gap-3">
-                                <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                                  <QuestionMarkCircleIcon className="w-4.5 h-4.5 text-blue-600 dark:text-blue-400" />
-                                </div>
-                                <div>
-                                  <p className="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1 mt-1">Почему?</p>
-                                  <p className="text-[15px] font-medium text-gray-800 dark:text-gray-200 leading-relaxed">{rec.why}</p>
-                                </div>
+                            <div className="mt-5 grid gap-3 md:grid-cols-3">
+                              <div className="rounded-2xl border border-white/70 bg-white/75 p-4 dark:border-white/10 dark:bg-black/15">
+                                <BoltIcon className="mb-3 h-5 w-5 text-sky-500" />
+                                <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Почему сейчас</p>
+                                <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{rec.why_now}</p>
                               </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              <div className="p-4 rounded-xl relative overflow-hidden bg-purple-50/50 dark:bg-purple-900/10 border border-purple-500/10 hover:border-purple-500/20 transition-colors">
-                                <div className="flex items-start gap-3">
-                                  <div className="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                                    <BoltIcon className="w-4.5 h-4.5 text-purple-600 dark:text-purple-400" />
-                                  </div>
-                                  <div>
-                                    <p className="text-[11px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-widest mb-1 mt-1">Почему сейчас?</p>
-                                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200 leading-relaxed">{rec.why_now}</p>
-                                  </div>
-                                </div>
+                              <div className="rounded-2xl border border-white/70 bg-white/75 p-4 dark:border-white/10 dark:bg-black/15">
+                                <ShieldExclamationIcon className="mb-3 h-5 w-5 text-rose-500" />
+                                <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Если пропустить</p>
+                                <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{rec.if_skipped}</p>
                               </div>
-
-                              <div className="p-4 rounded-xl relative overflow-hidden bg-red-50/50 dark:bg-red-900/10 border border-red-500/10 hover:border-red-500/20 transition-colors">
-                                <div className="flex items-start gap-3">
-                                  <div className="w-8 h-8 rounded-lg bg-red-100 dark:bg-red-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                                    <ShieldExclamationIcon className="w-4.5 h-4.5 text-red-600 dark:text-red-400" />
-                                  </div>
-                                  <div>
-                                    <p className="text-[11px] font-bold text-red-600 dark:text-red-400 uppercase tracking-widest mb-1 mt-1">Если пропустить?</p>
-                                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200 leading-relaxed">{rec.if_skipped}</p>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="p-4 rounded-xl relative overflow-hidden bg-emerald-50/50 dark:bg-emerald-900/10 border border-emerald-500/10 hover:border-emerald-500/20 transition-colors">
-                              <div className="flex items-start gap-3">
-                                <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                                  <ArrowRightIcon className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400" />
-                                </div>
-                                <div>
-                                  <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mb-1 mt-1">Необходимое действие</p>
-                                  <p className="text-[15px] font-medium text-gray-800 dark:text-gray-200 leading-relaxed">{rec.action}</p>
-                                </div>
+                              <div className="rounded-2xl border border-white/70 bg-white/75 p-4 dark:border-white/10 dark:bg-black/15">
+                                <ArrowRightIcon className="mb-3 h-5 w-5 text-emerald-500" />
+                                <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Действие</p>
+                                <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{rec.action}</p>
                               </div>
                             </div>
                           </motion.div>
                         )}
                       </AnimatePresence>
                     </div>
-                    
-                    <div className="flex md:flex-col items-center justify-between md:justify-start gap-4 md:items-end w-full md:w-auto mt-4 md:mt-0 pt-4 md:pt-0 border-t border-gray-100 dark:border-white/5 md:border-0 md:pl-4 md:border-l">
-                      <div className="flex flex-row md:flex-col items-center gap-2 text-gray-500 dark:text-gray-400">
-                        <ClockIcon className="w-5 h-5" />
-                        <span className="text-sm font-bold">~{rec.estimated_time_min} мин</span>
-                      </div>
-                      <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-white/5 flex items-center justify-center text-gray-400 md:mt-auto">
-                        <motion.div animate={{ rotate: isExpanded ? 180 : 0 }}>
-                          <ArrowRightIcon className="w-4 h-4 rotate-90" />
-                        </motion.div>
-                      </div>
+
+                    <div className="flex items-center gap-2 text-sm font-black text-slate-500 dark:text-slate-400">
+                      <ClockIcon className="h-5 w-5" />
+                      <motion.span animate={{ rotate: isExpanded ? 90 : 0 }}>
+                        <ArrowRightIcon className="h-5 w-5" />
+                      </motion.span>
                     </div>
                   </div>
-                </div>
-              </motion.div>
+                </button>
+              </motion.article>
             )
           })}
         </div>

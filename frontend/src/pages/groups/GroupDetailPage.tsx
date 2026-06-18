@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Card, CardHeader } from '@/components/ui'
 import { api } from '@/services/api'
-import { UserIcon, AcademicCapIcon } from '@heroicons/react/24/outline'
+import { AcademicCapIcon, ArrowRightIcon, UserIcon, UsersIcon } from '@heroicons/react/24/outline'
 
 interface GroupData {
   id: number
@@ -30,66 +29,102 @@ export default function GroupDetailPage() {
   useEffect(() => {
     if (!id) return
     Promise.all([
-      api.get<GroupData>(`/groups/${id}`).then(r => setGroup(r)).catch(() => {}),
+      api.get<GroupData>(`/groups/${id}`).then(setGroup).catch(() => {}),
       api.get<{ items: StudentItem[] }>(`/students/`, { params: { group_id: id, limit: 100 } })
-        .then(r => setStudents(r.items)).catch(() => {}),
+        .then(r => setStudents(r.items ?? [])).catch(() => {}),
     ]).finally(() => setLoading(false))
   }, [id])
 
-  if (loading) return <div className="text-center py-12 text-gray-500">Загрузка...</div>
-  if (!group) return <div className="text-center py-12 text-gray-500">Группа не найдена</div>
+  if (loading) return <div className="py-16 text-center text-sm font-semibold text-slate-400">Загрузка группы...</div>
+  if (!group) return <div className="py-16 text-center text-sm font-semibold text-slate-400">Группа не найдена</div>
+
+  const averageGpa = students.length
+    ? (students.reduce((sum, student) => sum + Number(student.gpa ?? 0), 0) / students.length).toFixed(2)
+    : '—'
 
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-      <Card variant="gradient" padding="lg">
-        <div className="flex items-center gap-6">
-          <div className="w-20 h-20 rounded-2xl bg-white flex items-center justify-center">
-            <AcademicCapIcon className="w-10 h-10 text-primary-500" />
+    <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+      <section className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-white/[0.025] p-6 sm:p-8 backdrop-blur-sm">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_18%,rgba(14,165,233,.12),transparent_28%),radial-gradient(circle_at_85%_18%,rgba(139,92,246,.10),transparent_26%)]" />
+        <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-5">
+            <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-primary-300/25 bg-primary-400/10 text-primary-300">
+              <AcademicCapIcon className="h-10 w-10" />
+            </div>
+            <div>
+              <h1 className="text-4xl font-black tracking-tight text-white">{group.name}</h1>
+              <p className="mt-1 text-base font-semibold text-slate-400">
+                {group.enrollment_year} год набора · {group.course_year} курс
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-3xl font-display font-bold text-black dark:text-white">{group.name}</h1>
-            <p className="text-black dark:text-gray-400">{group.enrollment_year} год набора, курс {group.course_year}</p>
-          </div>
+          <span className="w-fit rounded-full border border-emerald-300/25 bg-emerald-400/10 px-4 py-2 text-xs font-black uppercase tracking-[0.14em] text-emerald-200">
+            {group.is_active ? 'активная' : 'архив'}
+          </span>
         </div>
-      </Card>
+      </section>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card><div className="text-center"><p className="text-3xl font-bold text-primary-500">{students.length}</p><p className="text-sm text-black mt-1">Студентов</p></div></Card>
-        <Card><div className="text-center"><p className="text-3xl font-bold text-green-500">{students.length ? (students.reduce((s, st) => s + (st.gpa ?? 0), 0) / students.length).toFixed(2) : '—'}</p><p className="text-sm text-black mt-1">Средний GPA</p></div></Card>
+      <div className="grid gap-4 md:grid-cols-2">
+        <GroupMetric icon={<UsersIcon className="h-6 w-6" />} label="студентов" value={students.length} />
+        <GroupMetric icon={<AcademicCapIcon className="h-6 w-6" />} label="средний GPA" value={averageGpa} />
       </div>
 
-      {students.length > 0 && (
-      <Card>
-        <CardHeader title="Студенты группы" />
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-black dark:border-gray-700">
-                <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Студент</th>
-                <th className="text-center py-3 px-4 text-sm font-medium text-gray-500">GPA</th>
-              </tr>
-            </thead>
-            <tbody>
-              {students.map((student) => (
-                <tr key={student.id} className="border-b border-black dark:border-gray-800 hover:bg-white dark:hover:bg-dark-200">
-                  <td className="py-4 px-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-primary-100 flex items-center justify-center">
-                        <UserIcon className="w-4 h-4 text-primary-500" />
-                      </div>
-                      <span className="font-medium text-black dark:text-white">
-                        {student.user ? `${student.user.first_name} ${student.user.last_name}` : `#${student.student_id}`}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="py-4 px-4 text-center font-semibold text-green-500">{student.gpa ?? '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="overflow-hidden rounded-[2rem] border border-white/10 bg-white/[0.025] backdrop-blur-sm">
+        <div className="flex items-center justify-between border-b border-white/10 px-6 py-5">
+          <div>
+            <h2 className="text-xl font-black text-white">Студенты группы</h2>
+            <p className="mt-1 text-sm font-semibold text-slate-500">Профиль открывается по клику на строку</p>
+          </div>
+          <span className="rounded-full bg-white/[0.045] px-3 py-1 text-xs font-black text-slate-300">{students.length}</span>
         </div>
-      </Card>
-      )}
+
+        <div className="divide-y divide-white/10">
+          {students.map(student => {
+            const name = student.user ? `${student.user.first_name} ${student.user.last_name}` : `#${student.student_id}`
+            const profileUrl = student.user?.id ? `/users/${student.user.id}` : '#'
+            return (
+              <Link
+                key={student.id}
+                to={profileUrl}
+                className="grid grid-cols-[1fr_auto] items-center gap-4 px-6 py-4 transition hover:bg-white/[0.04]"
+              >
+                <div className="flex min-w-0 items-center gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.035] text-primary-300">
+                    <UserIcon className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-base font-black text-white">{name}</p>
+                    <p className="text-xs font-semibold text-slate-500">{student.student_id}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-lg font-black text-emerald-300">{student.gpa ?? '—'}</span>
+                  <ArrowRightIcon className="h-4 w-4 text-slate-600" />
+                </div>
+              </Link>
+            )
+          })}
+          {students.length === 0 && (
+            <div className="px-6 py-10 text-center text-sm font-semibold text-slate-500">В группе пока нет студентов</div>
+          )}
+        </div>
+      </section>
     </motion.div>
+  )
+}
+
+function GroupMetric({ icon, label, value }: { icon: any; label: string; value: string | number }) {
+  return (
+    <div className="rounded-[2rem] border border-white/10 bg-white/[0.025] p-6 backdrop-blur-sm">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{label}</p>
+          <p className="mt-3 text-4xl font-black text-white">{value}</p>
+        </div>
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.035] text-primary-300">
+          {icon}
+        </div>
+      </div>
+    </div>
   )
 }

@@ -91,6 +91,10 @@ async def _sync_sqlite_schema(conn):
     if "banner_url" not in user_columns:
         await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN banner_url VARCHAR(500)")
 
+    independent_work_columns = await columns("independent_works")
+    if "assignment_id" not in independent_work_columns:
+        await conn.exec_driver_sql("ALTER TABLE independent_works ADD COLUMN assignment_id INTEGER")
+
     # Backfill legacy grades so transcript and AI analysis can group them by the
     # 15-week academic timeline. Topic order is the most reliable signal for old
     # seed rows; milestone grade types are pinned to RK/exam weeks.

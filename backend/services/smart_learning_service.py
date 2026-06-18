@@ -637,7 +637,7 @@ class EarlyWarningEngine:
 # 5. EXPLAINABLE RECOMMENDATIONS
 # ═══════════════════════════════════════════
 
-class ExplainableRecommendationEngine:
+class LegacyExplainableRecommendationEngine:
     """Каждая рекомендация с объяснением: почему, зачем, что если пропустить"""
 
     @staticmethod
@@ -711,6 +711,159 @@ class ExplainableRecommendationEngine:
 # ═══════════════════════════════════════════
 # 6. WHAT-IF SIMULATOR
 # ═══════════════════════════════════════════
+
+class ExplainableRecommendationEngine:
+    """Explainable recommendations built from Smart mastery and real grades."""
+
+    @staticmethod
+    async def generate_recommendations(db: AsyncSession, user_id: int) -> List[Dict]:
+        recommendations: List[Dict] = []
+
+        result = await db.execute(
+            select(StudentTopicMastery)
+            .where(StudentTopicMastery.user_id == user_id)
+            .order_by(StudentTopicMastery.mastery_level.asc())
+            .limit(5)
+        )
+        weak_topics = result.scalars().all()
+
+        for mastery in weak_topics:
+            result = await db.execute(select(KnowledgeNode).where(KnowledgeNode.id == mastery.node_id))
+            node = result.scalar_one_or_none()
+            if not node:
+                continue
+
+            result = await db.execute(
+                select(func.count(KnowledgeEdge.id)).where(KnowledgeEdge.from_node_id == mastery.node_id)
+            )
+            dependent_count = result.scalar() or 0
+            level = float(mastery.mastery_level or 0)
+
+            recommendations.append({
+                "topic": node.title,
+                "topic_id": node.id,
+                "current_mastery": round(level, 1),
+                "priority": "critical" if level < 30 else "high" if level < 60 else "medium",
+                "why": f"Освоение темы «{node.title}» сейчас {level:.0f}%. Это ниже безопасного порога 70%.",
+                "why_now": (
+                    f"Эта тема связана с {dependent_count} следующими темами. Если закрыть её сейчас, дальше будет легче."
+                    if dependent_count > 0
+                    else "Сейчас лучше закрыть пробел, пока он не перешёл в следующую контрольную точку."
+                ),
+                "if_skipped": (
+                    f"Без этой темы могут просесть ещё {dependent_count} связанных разделов."
+                    if dependent_count > 0
+                    else "Если пропустить сейчас, к экзамену придётся возвращаться к теме с нуля."
+                ),
+                "action": f"Сделайте короткое повторение по теме «{node.title}», затем решите 5 проверочных вопросов.",
+                "estimated_time_min": 15 + int(getattr(node, "difficulty_level", 1) or 1) * 5,
+            })
+
+        recommendations.extend(
+            await ExplainableRecommendationEngine._grade_based_recommendations(
+                db, user_id, limit=max(0, 5 - len(recommendations))
+            )
+        )
+
+        today = date.today()
+        result = await db.execute(
+            select(SpacedRepetitionCard)
+            .where(SpacedRepetitionCard.user_id == user_id)
+            .where(SpacedRepetitionCard.is_active == True)
+            .where(SpacedRepetitionCard.next_review_date <= today)
+        )
+        due_cards = result.scalars().all()
+        if due_cards:
+            recommendations.append({
+                "topic": "Интервальное повторение",
+                "topic_id": None,
+                "current_mastery": None,
+                "priority": "high" if len(due_cards) > 10 else "medium",
+                "why": f"У вас {len(due_cards)} карточек, срок повторения которых уже наступил.",
+                "why_now": "Сегодня лучший момент для повторения: задержка быстро снижает удержание материала.",
+                "if_skipped": "Если пропустить повторение, тему придётся восстанавливать дольше.",
+                "action": f"Повторите {min(len(due_cards), 20)} карточек и отметьте сложные ответы.",
+                "estimated_time_min": min(len(due_cards), 20) * 2,
+            })
+
+        if not recommendations:
+            recommendations.append({
+                "topic": "Стартовая диагностика",
+                "topic_id": None,
+                "current_mastery": None,
+                "priority": "medium",
+                "why": "Пока мало данных об оценках и активности, поэтому система не видит точный пробел.",
+                "why_now": "Один короткий диагностический шаг даст AI основу для персонального плана.",
+                "if_skipped": "Рекомендации останутся общими и менее точными.",
+                "action": "Откройте индивидуальный план и выполните первый диагностический шаг.",
+                "estimated_time_min": 20,
+            })
+
+        return recommendations[:6]
+
+    @staticmethod
+    async def _grade_based_recommendations(db: AsyncSession, user_id: int, limit: int = 3) -> List[Dict]:
+        if limit <= 0:
+            return []
+
+        profile_result = await db.execute(select(StudentProfile).where(StudentProfile.user_id == user_id))
+        profile = profile_result.scalar_one_or_none()
+        if not profile:
+            return []
+
+        grades_result = await db.execute(
+            select(Grade)
+            .where(Grade.student_id == profile.id)
+            .order_by(Grade.graded_at.desc())
+            .limit(60)
+        )
+        grades = grades_result.scalars().all()
+        if not grades:
+            return []
+
+        subject_ids = list({grade.subject_id for grade in grades})
+        subjects_result = await db.execute(select(Subject).where(Subject.id.in_(subject_ids)))
+        subjects = {subject.id: subject.name for subject in subjects_result.scalars().all()}
+
+        by_subject: Dict[int, List[float]] = {}
+        for grade in grades:
+            percent = (float(grade.score) / max(float(grade.max_score or 100), 1)) * 100
+            by_subject.setdefault(grade.subject_id, []).append(percent)
+
+        ranked = sorted(
+            (
+                {
+                    "subject_id": subject_id,
+                    "subject": subjects.get(subject_id, "Предмет"),
+                    "average": sum(scores) / len(scores),
+                }
+                for subject_id, scores in by_subject.items()
+            ),
+            key=lambda item: item["average"],
+        )
+
+        recommendations: List[Dict] = []
+        for item in ranked[:limit]:
+            average = float(item["average"])
+            subject = str(item["subject"])
+            if average >= 85 and recommendations:
+                continue
+
+            priority = "critical" if average < 50 else "high" if average < 70 else "medium"
+            recommendations.append({
+                "topic": subject,
+                "topic_id": None,
+                "current_mastery": round(average, 1),
+                "priority": priority,
+                "why": f"Средний балл по предмету «{subject}» сейчас {average:.0f}. Это реальная оценочная динамика студента.",
+                "why_now": "Этот предмет уже влияет на GPA и может стать точкой риска к ближайшему РК или экзамену.",
+                "if_skipped": "Если не закрыть пробел, индивидуальный план будет компенсировать его дольше и менее эффективно.",
+                "action": f"Откройте AI-маршрут восстановления по предмету «{subject}»: начните со слабой темы, затем мини-проверка.",
+                "estimated_time_min": 30 if average < 70 else 20,
+            })
+
+        return recommendations
+
 
 class WhatIfSimulatorEngine:
     """Симулятор «Что если я буду учиться X часов в день»"""

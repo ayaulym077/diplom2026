@@ -29,10 +29,6 @@ import {
   KeyIcon,
   WrenchScrewdriverIcon,
   BeakerIcon,
-  BoltIcon,
-  ExclamationTriangleIcon,
-  LinkIcon,
-  RocketLaunchIcon,
   CpuChipIcon,
   CircleStackIcon,
 } from '@heroicons/react/24/outline'
@@ -74,14 +70,6 @@ const studentNav: NavItem[] = [
     name: 'Smart Learning',
     href: '/smart',
     icon: CpuChipIcon,
-    children: [
-      { name: 'Дашборд', href: '/smart', icon: HomeIcon },
-      { name: 'Граф знаний', href: '/smart/graph', icon: LinkIcon },
-      { name: 'Повторение', href: '/smart/repetition', icon: ArrowRightOnRectangleIcon },
-      { name: 'Прогноз', href: '/smart/simulator', icon: RocketLaunchIcon },
-      { name: 'Предупреждения', href: '/smart/warnings', icon: ExclamationTriangleIcon },
-      { name: 'Стрики', href: '/smart/streaks', icon: BoltIcon },
-    ],
   },
   {
     name: 'Общение',
@@ -131,6 +119,7 @@ const teacherNav: NavItem[] = [
       { name: 'Анализ студентов', href: '/ai/analysis', icon: ChartBarIcon },
       { name: 'AI Ассистент', href: '/ai/chat', icon: ChatBubbleLeftRightIcon },
       { name: 'Создать план', href: '/ai/plan', icon: ClipboardDocumentListIcon },
+      { name: 'Next Level AI', href: '/teacher/next-level', icon: CpuChipIcon },
     ],
   },
   {
@@ -179,6 +168,7 @@ const adminNav: NavItem[] = [
     children: [
       { name: 'Анализ', href: '/ai/analysis', icon: BeakerIcon },
       { name: 'AI Чат', href: '/ai/chat', icon: ChatBubbleLeftRightIcon },
+      { name: 'Next Level AI', href: '/admin/next-level', icon: CpuChipIcon },
     ],
   },
   { name: 'Бонусы', href: '/bonuses', icon: TrophyIcon },
@@ -227,6 +217,7 @@ const navKeyByHref: Record<string, string> = {
   '/teacher/attendance': 'nav.attendance',
   '/teacher/students': 'nav.my_students',
   '/teacher/subjects': 'nav.my_subjects',
+  '/teacher/next-level': 'nav.next_level_ai',
   '/admin': 'nav.admin_panel',
   '/admin/users': 'nav.users',
   '/admin/faculties': 'nav.faculties',
@@ -234,6 +225,7 @@ const navKeyByHref: Record<string, string> = {
   '/admin/api-keys': 'nav.api_keys',
   '/admin/settings': 'nav.settings',
   '/admin/grades': 'nav.all_grades',
+  '/admin/next-level': 'nav.next_level_ai',
 }
 
 export default function Sidebar() {

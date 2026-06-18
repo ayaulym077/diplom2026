@@ -1,6 +1,7 @@
 """Routes package"""
 from .auth import router as auth_router
 from .ai import router as ai_router
+from .next_level_ai import router as next_level_router
 from .quiz import router as quiz_router
 from .faculties import router as faculties_router
 from .groups import router as groups_router
@@ -27,6 +28,7 @@ from .other_routes import (
 __all__ = [
     "auth_router",
     "ai_router",
+    "next_level_router",
     "quiz_router",
     "faculties_router",
     "groups_router",

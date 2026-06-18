@@ -200,6 +200,47 @@ export default function SmartDashboardPage() {
         </div>
       </motion.div>
 
+      <motion.div variants={itemVariants}>
+        <div className="rounded-[2rem] border border-white/10 bg-white/[0.035] p-4 shadow-xl shadow-black/10">
+          <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="text-2xl font-black text-gray-900 dark:text-white">Единая панель Smart</h2>
+              <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">Все модули Smart собраны на одном экране без переходов по под-вкладкам.</p>
+            </div>
+            <span className="rounded-full bg-primary-500/10 px-3 py-1 text-xs font-black text-primary-500">{features.length} модулей</span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {features.map((feature, index) => {
+              const Icon = feature.icon
+              const values = [
+                index === 0 ? stateLabels[cogState?.state || 'unknown'] : null,
+                index === 2 ? `${repStats?.due_today ?? '—'} к повтору` : null,
+                index === 8 ? `${streak?.current_streak ?? '—'} дней` : null,
+              ].filter(Boolean)
+              return (
+                <Link key={`panel-${feature.href}`} to={feature.href} className="block rounded-2xl border border-gray-200/70 bg-white/70 p-4 transition hover:-translate-y-0.5 hover:border-primary-400/40 dark:border-white/10 dark:bg-black/20">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-500/10 text-primary-500">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-black text-gray-900 dark:text-white">{feature.name}</p>
+                      <p className="mt-1 text-xs font-semibold leading-5 text-gray-500 dark:text-gray-400">{feature.desc}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <span className="rounded-lg bg-emerald-500/10 px-2 py-1 text-[11px] font-black text-emerald-500">активно</span>
+                    {values.map(value => (
+                      <span key={String(value)} className="rounded-lg bg-primary-500/10 px-2 py-1 text-[11px] font-black text-primary-500">{value}</span>
+                    ))}
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+        </div>
+      </motion.div>
+
       {/* Streak + Cognitive rows */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Streak details */}
@@ -207,9 +248,9 @@ export default function SmartDashboardPage() {
           <div className="absolute top-0 right-0 w-64 h-64 bg-orange-500/10 blur-[80px] rounded-full pointer-events-none" />
           <div className="flex items-center justify-between mb-6 relative z-10">
             <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Ваш стрик</h2>
-            <Link to="/smart/streaks" className="text-sm font-semibold text-orange-500 hover:text-orange-600 bg-orange-50 dark:bg-orange-500/10 px-4 py-2 rounded-full transition-colors">
-              Подробнее
-            </Link>
+            <span className="rounded-full bg-orange-50 px-4 py-2 text-sm font-semibold text-orange-500 dark:bg-orange-500/10">
+              Smart Hub
+            </span>
           </div>
           
           {streak ? (
@@ -261,9 +302,9 @@ export default function SmartDashboardPage() {
           <div className={`absolute top-0 left-0 w-64 h-64 blur-[80px] rounded-full pointer-events-none opacity-20 ${stateColors[cogState?.state || 'unknown'].replace('text-', 'bg-')}`} />
           <div className="flex items-center justify-between mb-6 relative z-10">
             <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Состояние</h2>
-            <Link to="/smart/cognitive" className="text-sm font-semibold text-primary-500 hover:text-primary-600 bg-primary-50 dark:bg-primary-500/10 px-4 py-2 rounded-full transition-colors">
-              Подробнее
-            </Link>
+            <span className="rounded-full bg-primary-50 px-4 py-2 text-sm font-semibold text-primary-500 dark:bg-primary-500/10">
+              Smart Hub
+            </span>
           </div>
 
           {cogState ? (

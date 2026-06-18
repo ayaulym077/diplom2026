@@ -14,6 +14,7 @@ import {
   CheckCircleIcon, ExclamationTriangleIcon,
   LightBulbIcon, ChartBarIcon, BookOpenIcon,
   FireIcon, ArrowTrendingUpIcon, ArrowTrendingDownIcon,
+  ChevronDownIcon,
 } from '@heroicons/react/24/outline'
 import AILoadingAnimation from '@/components/ui/AILoadingAnimation'
 
@@ -299,98 +300,125 @@ function pluralRu(count: number, one: string, few: string, many: string) {
 /* ─── Topic Heatmap ──────────────────────────────────────────── */
 function TopicHeatmap({ topics, lang }: { topics: TopicAnalysis[]; lang: Lang }) {
   const labels = ANALYSIS_COPY[lang]
-  // Group by subject
   const bySubject: Record<string, TopicAnalysis[]> = {}
   for (const t of topics) {
     const key = t.subject || labels.other
     if (!bySubject[key]) bySubject[key] = []
     bySubject[key].push(t)
   }
+  const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(() => new Set())
+
+  function toggleSubject(subject: string) {
+    setExpandedSubjects(prev => {
+      const next = new Set(prev)
+      if (next.has(subject)) next.delete(subject)
+      else next.add(subject)
+      return next
+    })
+  }
 
   return (
-    <div className="space-y-5">
-      {Object.entries(bySubject).map(([subject, items]) => (
-        <div key={subject}>
-          {/* Subject header */}
-          <div className="flex items-center gap-2 mb-3">
-            <AcademicCapIcon className="w-4 h-4 text-primary-500" />
-            <h4 className="text-xs font-black text-gray-700 dark:text-gray-300 uppercase tracking-widest">{smartText(subject, lang)}</h4>
-            <div className="flex-1 h-px bg-gray-200 dark:bg-white/10" />
-          </div>
+    <div className="space-y-3">
+      {Object.entries(bySubject).map(([subject, items], subjectIndex) => {
+        const scores = items.map(t => t.mastery ?? STATUS_SCORE[t.status?.toLowerCase()] ?? 70)
+        const subjectScore = Math.round(scores.reduce((sum, n) => sum + n, 0) / Math.max(scores.length, 1))
+        const weakCount = scores.filter(n => n < 65).length
+        const expanded = expandedSubjects.has(subject)
 
-          {/* Topics grid as bar chart */}
-          <div className="space-y-2.5">
-            {items.map((item, i) => {
-              const score = item.mastery ?? STATUS_SCORE[item.status?.toLowerCase()] ?? 70
-              const statusKey = item.status?.toLowerCase() ?? ''
-              const badgeClass = STATUS_COLOR[statusKey] ?? 'text-gray-600 bg-gray-100'
-              const bar = BAR_COLOR[statusKey] ?? 'bg-gray-400'
-              const isWeak = score < 65
-
-              return (
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.05 }}
-                  className={`p-3 rounded-xl border transition-all ${
-                    isWeak
-                      ? 'border-red-200 dark:border-red-800/50 bg-red-50/50 dark:bg-red-900/10'
-                      : 'border-gray-100 dark:border-white/5 bg-white dark:bg-white/[0.02] hover:bg-gray-50 dark:hover:bg-white/5'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    {/* Topic icon */}
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                      isWeak ? 'bg-red-100 dark:bg-red-900/30' : 'bg-indigo-100 dark:bg-indigo-900/30'
-                    }`}>
-                      <BookOpenIcon className={`w-4 h-4 ${isWeak ? 'text-red-500' : 'text-indigo-500'}`} />
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      {/* Title row */}
-                      <div className="flex items-center gap-2 mb-1">
-                        <p className="text-xs font-semibold text-gray-900 dark:text-white truncate flex-1">{smartText(item.topic, lang)}</p>
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${badgeClass}`}>
-                          {statusLabel(item.status, lang)}
-                        </span>
-                        <span className={`text-xs font-black shrink-0 ${scoreColor(score)}`}>{score} {formatPoints(score, lang)}</span>
-                      </div>
-
-                      {/* Progress bar */}
-                      <div className="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${score}%` }}
-                          transition={{ duration: 0.6, delay: i * 0.05 }}
-                          className={`h-full rounded-full ${bar}`}
-                        />
-                      </div>
-
-                      {/* Recommendation */}
-                      {item.recommendation && (
-                        <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1 line-clamp-1 flex items-center gap-1">
-                          <LightBulbIcon className="w-3 h-3 text-amber-500 shrink-0" /> {smartText(item.recommendation, lang)}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Weak indicator */}
-                    {isWeak && (
-                      <div className="shrink-0 flex items-center gap-0.5">
-                        <span className="flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-2 w-2 rounded-full bg-red-400 opacity-75" />
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
-                        </span>
-                      </div>
-                    )}
+        return (
+          <div key={subject} className="overflow-hidden rounded-xl border border-gray-200/80 bg-white/70 dark:border-white/10 dark:bg-white/[0.03]">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => toggleSubject(subject)}
+              className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors ${
+                expanded ? 'bg-gray-100/90 dark:bg-white/[0.06]' : 'bg-gray-50/90 hover:bg-gray-100 dark:bg-white/[0.035] dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              <AcademicCapIcon className="h-4 w-4 shrink-0 text-primary-500" />
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h4 className="min-w-0 truncate text-xs font-black uppercase tracking-widest text-gray-700 dark:text-gray-300">
+                    {smartText(subject, lang)}
+                  </h4>
+                </div>
+                <div className="mt-1 flex items-center gap-2">
+                  <div className="h-1.5 w-24 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+                    <div className={`h-full rounded-full ${subjectScore >= 85 ? 'bg-emerald-500' : subjectScore >= 70 ? 'bg-blue-500' : subjectScore >= 55 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${subjectScore}%` }} />
                   </div>
-                </motion.div>
-              )
-            })}
+                  <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400">
+                    {items.length}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                {weakCount > 0 && (
+                  <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] font-black text-red-500">
+                    {weakCount}
+                  </span>
+                )}
+                <span className={`min-w-[28px] text-right text-sm font-black ${scoreColor(subjectScore)}`}>{subjectScore}</span>
+                <ChevronDownIcon className={`h-4 w-4 text-gray-400 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+              </div>
+            </button>
+
+            {expanded && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                transition={{ duration: 0.18 }}
+                className="grid grid-cols-1 gap-2 border-t border-gray-200/70 p-2.5 dark:border-white/10 sm:grid-cols-2 2xl:grid-cols-3"
+              >
+                {items.map((item, i) => {
+                  const score = item.mastery ?? STATUS_SCORE[item.status?.toLowerCase()] ?? 70
+                  const statusKey = item.status?.toLowerCase() ?? ''
+                  const badgeClass = STATUS_COLOR[statusKey] ?? 'text-gray-600 bg-gray-100'
+                  const bar = BAR_COLOR[statusKey] ?? 'bg-gray-400'
+                  const isWeak = score < 65
+
+                  return (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: subjectIndex * 0.02 + i * 0.015 }}
+                      title={item.recommendation ? smartText(item.recommendation, lang) : `${score} ${formatPoints(score, lang)}`}
+                      className={`min-w-0 rounded-lg border px-2.5 py-2 transition-colors ${
+                        isWeak
+                          ? 'border-red-500/25 bg-red-50/70 dark:bg-red-950/20'
+                          : 'border-gray-200/80 bg-white/60 hover:bg-gray-50 dark:border-white/10 dark:bg-white/[0.025] dark:hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <BookOpenIcon className={`h-3.5 w-3.5 shrink-0 ${isWeak ? 'text-red-500' : 'text-indigo-500'}`} />
+                        <p className="min-w-0 flex-1 truncate text-xs font-black text-gray-900 dark:text-white">
+                          {smartText(item.topic, lang)}
+                        </p>
+                        <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black ${badgeClass}`}>
+                          {score}
+                        </span>
+                      </div>
+
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${score}%` }}
+                            transition={{ duration: 0.35, delay: i * 0.02 }}
+                            className={`h-full rounded-full ${bar}`}
+                          />
+                        </div>
+                        {isWeak && <span className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_0_4px_rgba(239,68,68,0.14)]" />}
+                      </div>
+                    </motion.div>
+                  )
+                })}
+              </motion.div>
+            )}
           </div>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }
@@ -454,6 +482,10 @@ export default function StudentAnalysisView() {
   const trendDown = ['falling', 'падает'].includes(data.gpa_trend?.toLowerCase())
   const weakTopics = data.topic_analysis.filter(t => (t.mastery ?? STATUS_SCORE[t.status?.toLowerCase()] ?? 70) < 65)
   const strongTopics = data.topic_analysis.filter(t => (t.mastery ?? STATUS_SCORE[t.status?.toLowerCase()] ?? 70) >= 80)
+  const priorityTopics = [...weakTopics]
+    .sort((a, b) => (a.mastery ?? STATUS_SCORE[a.status?.toLowerCase()] ?? 70) - (b.mastery ?? STATUS_SCORE[b.status?.toLowerCase()] ?? 70))
+    .slice(0, 12)
+  const hiddenPriorityCount = Math.max(weakTopics.length - priorityTopics.length, 0)
 
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
@@ -476,161 +508,231 @@ export default function StudentAnalysisView() {
         </Button>
       </div>
 
-      {/* Hero: Score Ring + Quick stats */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Big score */}
-        <Card variant="gradient" padding="lg" className="lg:col-span-1">
-          <div className="flex flex-col items-center gap-3">
-            {/* Ring */}
-            <div className="relative w-36 h-36">
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
-                <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="10" />
-                <circle cx="60" cy="60" r="48" fill="none"
-                  stroke={ringColor(overallScore)} strokeWidth="10" strokeLinecap="round"
-                  strokeDasharray={`${overallScore * 3.015} 301.5`} />
+      {/* Compact overview */}
+      <div className="grid grid-cols-1 items-start xl:grid-cols-[380px_minmax(0,1fr)] gap-4">
+        <Card variant="gradient" padding="lg">
+          <div className="flex items-center gap-5">
+            <div className="relative h-28 w-28 shrink-0">
+              <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="10" />
+                <circle
+                  cx="60"
+                  cy="60"
+                  r="48"
+                  fill="none"
+                  stroke={ringColor(overallScore)}
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={`${overallScore * 3.015} 301.5`}
+                />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-4xl font-black text-white">{overallScore}</span>
-                <span className="text-xs text-white/60">/ 100</span>
+                <span className="text-3xl font-black text-white">{overallScore}</span>
+                <span className="text-[11px] text-white/60">/ 100</span>
               </div>
             </div>
 
-            {/* Rating label */}
-            <div className="text-center">
-              <p className="text-white font-bold text-lg capitalize">{statusLabel(data.overall_rating, lang)}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-black capitalize text-white">{statusLabel(data.overall_rating, lang)}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-bold ${
+                  trendUp ? 'bg-emerald-500/20 text-emerald-200' : trendDown ? 'bg-red-500/20 text-red-200' : 'bg-white/10 text-white/70'
+                }`}>
+                  {trendUp ? <ArrowTrendingUpIcon className="h-3.5 w-3.5" /> : trendDown ? <ArrowTrendingDownIcon className="h-3.5 w-3.5" /> : null}
+                  {trendUp ? labels.trendUp as string : trendDown ? labels.trendDown as string : labels.trendStable as string}
+                </span>
+                {data.generated_at && (
+                  <span className="text-[11px] font-semibold text-white/45">
+                    {new Date(data.generated_at).toLocaleDateString(localeForLang(lang))}
+                  </span>
+                )}
+              </div>
               {data.motivational_message && (
-                <p className="text-white/70 text-xs mt-1 italic leading-relaxed">"{smartText(data.motivational_message, lang)}"</p>
+                <p className="mt-3 line-clamp-3 text-sm font-medium leading-relaxed text-white/75">
+                  {smartText(data.motivational_message, lang)}
+                </p>
               )}
             </div>
-
-            {/* Trend + date */}
-            <div className="flex items-center gap-3">
-              <div className={`flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full ${
-                trendUp ? 'bg-emerald-500/20 text-emerald-300' : trendDown ? 'bg-red-500/20 text-red-300' : 'bg-white/10 text-white/60'
-              }`}>
-                {trendUp ? <ArrowTrendingUpIcon className="w-3.5 h-3.5" /> : trendDown ? <ArrowTrendingDownIcon className="w-3.5 h-3.5" /> : null}
-                {trendUp ? labels.trendUp as string : trendDown ? labels.trendDown as string : labels.trendStable as string}
-              </div>
-              {data.generated_at && (
-                <span className="text-white/40 text-[10px]">{new Date(data.generated_at).toLocaleDateString(localeForLang(lang))}</span>
-              )}
-            </div>
-
-            {data.attendance_impact && (
-              <p className="text-white/60 text-[11px] text-center bg-white/10 rounded-xl px-3 py-2">
-                {smartText(data.attendance_impact, lang)}
-              </p>
-            )}
           </div>
+
+          {data.attendance_impact && (
+            <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-xs font-medium leading-relaxed text-white/70">
+              {smartText(data.attendance_impact, lang)}
+            </p>
+          )}
         </Card>
 
-        {/* Quick stats */}
-        <div className="lg:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {[
-            { val: data.topic_analysis.length, label: labels.topicsChecked as string, Icon: BookOpenIcon, cls: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-200 dark:border-indigo-800' },
-            { val: weakTopics.length, label: labels.weakTopics as string, Icon: ExclamationTriangleIcon, cls: 'text-red-600 dark:text-red-400', bg: 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800' },
-            { val: strongTopics.length, label: labels.strongTopics as string, Icon: FireIcon, cls: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800' },
-            { val: data.strengths.length, label: labels.strengthsCount as string, Icon: CheckCircleIcon, cls: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800' },
-            { val: data.recommendations.length, label: labels.recommendationsCount as string, Icon: LightBulbIcon, cls: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800' },
-            { val: data.weaknesses.length, label: labels.growthAreasCount as string, Icon: ChartBarIcon, cls: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800' },
-          ].map((item, i) => (
-            <motion.div key={i} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.06 }}>
-              <Card className={`p-4 border flex flex-col items-center gap-2 text-center ${item.bg}`}>
-                <item.Icon className={`w-6 h-6 ${item.cls}`} />
-                <p className={`text-2xl font-black ${item.cls}`}>{item.val}</p>
-                <p className="text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide leading-tight">{item.label}</p>
-              </Card>
-            </motion.div>
-          ))}
-        </div>
+        <Card className="self-start p-3">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+            {[
+              { val: data.topic_analysis.length, label: labels.topicsChecked as string, Icon: BookOpenIcon, cls: 'text-indigo-500', bg: 'bg-indigo-500/10 border-indigo-500/20' },
+              { val: weakTopics.length, label: labels.weakTopics as string, Icon: ExclamationTriangleIcon, cls: 'text-red-500', bg: 'bg-red-500/10 border-red-500/20' },
+              { val: strongTopics.length, label: labels.strongTopics as string, Icon: FireIcon, cls: 'text-emerald-500', bg: 'bg-emerald-500/10 border-emerald-500/20' },
+              { val: data.strengths.length, label: labels.strengthsCount as string, Icon: CheckCircleIcon, cls: 'text-blue-500', bg: 'bg-blue-500/10 border-blue-500/20' },
+              { val: data.recommendations.length, label: labels.recommendationsCount as string, Icon: LightBulbIcon, cls: 'text-amber-500', bg: 'bg-amber-500/10 border-amber-500/20' },
+              { val: data.weaknesses.length, label: labels.growthAreasCount as string, Icon: ChartBarIcon, cls: 'text-purple-500', bg: 'bg-purple-500/10 border-purple-500/20' },
+            ].map((item, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.03 }}
+                className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${item.bg}`}
+              >
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/60 dark:bg-white/5">
+                  <item.Icon className={`h-5 w-5 ${item.cls}`} />
+                </div>
+                <div className="min-w-0">
+                  <p className={`text-xl font-black leading-none ${item.cls}`}>{item.val}</p>
+                  <p className="mt-1 truncate text-[10px] font-black uppercase leading-tight text-gray-500 dark:text-gray-400">
+                    {item.label}
+                  </p>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </Card>
       </div>
 
       {/* Weak topics highlight */}
       {weakTopics.length > 0 && (
-        <Card className="border-l-4 border-l-red-500 bg-red-50/30 dark:bg-red-900/10">
-          <CardHeader
-            title={(labels.needsAttention as (count: number) => string)(weakTopics.length)}
-            action={<ExclamationTriangleIcon className="w-5 h-5 text-red-500" />}
-          />
-          <div className="flex flex-wrap gap-2">
-            {weakTopics.map((t, i) => (
-              <span key={i} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-dark-200 border border-red-200 dark:border-red-800 text-xs font-semibold text-red-700 dark:text-red-400 shadow-sm">
-                <BookOpenIcon className="w-3 h-3" />
-                {smartText(t.topic, lang)}
-                {(() => {
-                  const score = t.mastery ?? STATUS_SCORE[t.status?.toLowerCase()] ?? null
-                  return (
-                    <span className="ml-1 text-[10px] font-black">
-                      {score ?? '?'} {typeof score === 'number' ? formatPoints(score, lang) : formatPoints(0, lang)}
+        <Card className="border border-red-500/25 bg-red-50/40 dark:bg-red-950/10">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/10">
+                <ExclamationTriangleIcon className="h-5 w-5 text-red-500" />
+              </div>
+              <div>
+                <h2 className="text-base font-black text-gray-900 dark:text-white">
+                  {(labels.needsAttention as (count: number) => string)(weakTopics.length)}
+                </h2>
+                <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                  {priorityTopics.length} / {weakTopics.length}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {priorityTopics.map((t, i) => {
+                const score = t.mastery ?? STATUS_SCORE[t.status?.toLowerCase()] ?? null
+                return (
+                  <motion.div
+                    key={i}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.03 }}
+                    className="flex min-w-0 items-center gap-2 rounded-xl border border-red-500/20 bg-white/80 px-3 py-2 dark:bg-white/[0.04]"
+                  >
+                    <BookOpenIcon className="h-4 w-4 shrink-0 text-red-500" />
+                    <span className="min-w-0 flex-1 truncate text-xs font-bold text-red-700 dark:text-red-300">
+                      {smartText(t.topic, lang)}
                     </span>
-                  )
-                })()}
-              </span>
-            ))}
+                    <span className="shrink-0 text-xs font-black text-red-500">
+                      {score ?? '?'}
+                    </span>
+                  </motion.div>
+                )
+              })}
+              {hiddenPriorityCount > 0 && (
+                <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-black text-red-500">
+                  +{hiddenPriorityCount}
+                </div>
+              )}
+            </div>
           </div>
         </Card>
       )}
 
       {/* Topic heatmap + Strengths/Weaknesses */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,0.9fr)] gap-4">
         {/* Topic heatmap — wide */}
-        <Card className="lg:col-span-2">
+        <Card>
           <CardHeader title={labels.topicAnalysis as string} action={<BookOpenIcon className="w-5 h-5 text-indigo-500" />} />
           {data.topic_analysis.length > 0
             ? <TopicHeatmap topics={data.topic_analysis} lang={lang} />
-            : <p className="text-sm text-gray-400 py-6 text-center">{labels.noTopicData as string}</p>
+            : <p className="py-6 text-center text-sm text-gray-400">{labels.noTopicData as string}</p>
           }
         </Card>
 
         {/* Strengths & Weaknesses */}
-        <div className="space-y-4">
-          <Card>
-            <CardHeader title={labels.strengths as string} action={<CheckCircleIcon className="w-5 h-5 text-emerald-500" />} />
-            <ul className="space-y-2">
-              {data.strengths.map((s, i) => (
-                <motion.li key={i} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.08 }}
-                  className="flex items-start gap-2">
-                  <CheckCircleIcon className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span className="text-xs text-gray-700 dark:text-gray-300">{smartText(s, lang)}</span>
-                </motion.li>
-              ))}
-              {data.strengths.length === 0 && <p className="text-xs text-gray-400">{labels.noData as string}</p>}
-            </ul>
-          </Card>
+        <Card>
+          <CardHeader title={labels.aiRecommendations as string} action={<SparklesIcon className="w-5 h-5 text-primary-500" />} />
 
-          <Card>
-            <CardHeader title={labels.growthAreas as string} action={<ExclamationTriangleIcon className="w-5 h-5 text-amber-500" />} />
-            <ul className="space-y-2">
-              {data.weaknesses.map((w, i) => (
-                <motion.li key={i} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.08 }}
-                  className="flex items-start gap-2">
-                  <ExclamationTriangleIcon className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                  <span className="text-xs text-gray-700 dark:text-gray-300">{smartText(w, lang)}</span>
-                </motion.li>
-              ))}
-              {data.weaknesses.length === 0 && <p className="text-xs text-gray-400">{labels.noData as string}</p>}
-            </ul>
-          </Card>
-        </div>
-      </div>
+          <div className="space-y-5">
+            <section>
+              <div className="mb-2 flex items-center gap-2">
+                <CheckCircleIcon className="h-4 w-4 text-emerald-500" />
+                <h3 className="text-xs font-black uppercase tracking-wide text-gray-500 dark:text-gray-400">{labels.strengths as string}</h3>
+              </div>
+              <ul className="space-y-2">
+                {data.strengths.map((s, i) => (
+                  <motion.li
+                    key={i}
+                    initial={{ opacity: 0, x: 8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: i * 0.05 }}
+                    className="rounded-xl bg-emerald-500/10 px-3 py-2 text-xs font-semibold leading-relaxed text-gray-700 dark:text-gray-200"
+                  >
+                    {smartText(s, lang)}
+                  </motion.li>
+                ))}
+                {data.strengths.length === 0 && <p className="text-xs text-gray-400">{labels.noData as string}</p>}
+              </ul>
+            </section>
 
-      {/* AI Recommendations */}
-      {data.recommendations.length > 0 && (
-        <Card variant="gradient">
-          <CardHeader title={labels.aiRecommendations as string} action={<SparklesIcon className="w-5 h-5 text-white" />} />
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {data.recommendations.map((rec, i) => (
-              <motion.div key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }}
-                className="p-3 rounded-xl bg-white/10 dark:bg-white/5 backdrop-blur-sm border border-white/20">
-                <div className="w-7 h-7 rounded-lg bg-white/20 flex items-center justify-center mb-2">
-                  <LightBulbIcon className="w-4 h-4 text-white" />
+            <section>
+              <div className="mb-2 flex items-center gap-2">
+                <ExclamationTriangleIcon className="h-4 w-4 text-amber-500" />
+                <h3 className="text-xs font-black uppercase tracking-wide text-gray-500 dark:text-gray-400">{labels.growthAreas as string}</h3>
+              </div>
+              <ul className="space-y-2">
+                {data.weaknesses.map((w, i) => (
+                  <motion.li
+                    key={i}
+                    initial={{ opacity: 0, x: 8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: i * 0.05 }}
+                    className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-semibold leading-relaxed text-gray-700 dark:text-gray-200"
+                  >
+                    {smartText(w, lang)}
+                  </motion.li>
+                ))}
+                {data.weaknesses.length === 0 && <p className="text-xs text-gray-400">{labels.noData as string}</p>}
+              </ul>
+            </section>
+
+            {data.recommendations.length > 0 && (
+              <section>
+                <div className="mb-2 flex items-center gap-2">
+                  <LightBulbIcon className="h-4 w-4 text-primary-500" />
+                  <h3 className="text-xs font-black uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    {labels.recommendationsCount as string}
+                  </h3>
                 </div>
-                <p className="text-xs text-white/90 leading-relaxed">{smartText(rec, lang)}</p>
-              </motion.div>
-            ))}
+                <ol className="space-y-2">
+                  {data.recommendations.map((rec, i) => (
+                    <motion.li
+                      key={i}
+                      initial={{ opacity: 0, x: 8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: i * 0.05 }}
+                      className="grid grid-cols-[24px_minmax(0,1fr)] gap-2 rounded-xl border border-primary-500/15 bg-primary-500/10 px-3 py-2"
+                    >
+                      <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary-500/15 text-[11px] font-black text-primary-500">
+                        {i + 1}
+                      </span>
+                      <span className="text-xs font-semibold leading-relaxed text-gray-700 dark:text-gray-200">
+                        {smartText(rec, lang)}
+                      </span>
+                    </motion.li>
+                  ))}
+                </ol>
+              </section>
+            )}
           </div>
         </Card>
-      )}
+      </div>
+
     </motion.div>
   )
 }

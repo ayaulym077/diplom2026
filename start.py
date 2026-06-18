@@ -11,6 +11,7 @@ import time
 import webbrowser
 from pathlib import Path
 from shutil import which
+from subprocess import DEVNULL, TimeoutExpired
 
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
@@ -148,20 +149,93 @@ def launch_process(name, command, cwd, color):
     return process, reader
 
 
+def listening_pids_on_ports(ports):
+    result = subprocess.run(
+        ["netstat", "-ano", "-p", "tcp"],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode != 0:
+        return set()
+
+    wanted = {str(port) for port in ports}
+    pids = set()
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 5 or parts[0].upper() != "TCP":
+            continue
+        local_address, state, pid = parts[1], parts[-2].upper(), parts[-1]
+        if state != "LISTENING" or not pid.isdigit():
+            continue
+        port = local_address.rsplit(":", 1)[-1]
+        if port in wanted and int(pid) != os.getpid():
+            pids.add(int(pid))
+    return pids
+
+
+def kill_pid_tree(pid):
+    if os.name == "nt":
+        try:
+            killer = subprocess.Popen(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                stdout=DEVNULL,
+                stderr=DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
+            )
+            killer.wait(timeout=5)
+        except Exception:
+            pass
+        return
+
+    try:
+        os.killpg(os.getpgid(pid), signal.SIGTERM)
+    except Exception:
+        pass
+
+
+def free_project_ports(ports):
+    pids = listening_pids_on_ports(ports)
+    if not pids:
+        return
+
+    print(f"{Colors.YELLOW}Освобождаю занятые порты {', '.join(map(str, ports))}: {sorted(pids)}{Colors.END}")
+    for pid in sorted(pids):
+        kill_pid_tree(pid)
+    time.sleep(1)
+
+
 def stop_process(process):
     if process.poll() is not None:
         return
 
     if os.name == "nt":
-        subprocess.run(
-            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            killer = subprocess.Popen(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                stdout=DEVNULL,
+                stderr=DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
+            )
+            killer.wait(timeout=5)
+        except (KeyboardInterrupt, TimeoutExpired):
+            try:
+                process.kill()
+            except Exception:
+                pass
+        except Exception:
+            try:
+                process.terminate()
+            except Exception:
+                pass
         return
 
-    os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+    try:
+        os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+    except ProcessLookupError:
+        pass
 
 
 def start_servers():
@@ -177,6 +251,7 @@ def start_servers():
 
     try:
         print(f"\n{Colors.BLUE}Запуск backend сервера...{Colors.END}")
+        free_project_ports([8000, 3000])
         backend_process, backend_reader = launch_process(
             "backend",
             [
@@ -242,9 +317,21 @@ def start_servers():
         print(f"\n{Colors.YELLOW}Остановка серверов...{Colors.END}")
     finally:
         for _, process in reversed(processes):
-            stop_process(process)
+            try:
+                stop_process(process)
+            except KeyboardInterrupt:
+                print(f"{Colors.YELLOW}Принудительная остановка...{Colors.END}")
+                try:
+                    process.kill()
+                except Exception:
+                    pass
+            except Exception as exc:
+                print(f"{Colors.YELLOW}Не удалось остановить процесс {process.pid}: {exc}{Colors.END}")
         for reader in readers:
-            reader.join(timeout=1)
+            try:
+                reader.join(timeout=0.5)
+            except RuntimeError:
+                pass
         if processes:
             print(f"{Colors.GREEN}Серверы остановлены{Colors.END}")
 

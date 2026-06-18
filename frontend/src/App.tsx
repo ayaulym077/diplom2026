@@ -4,10 +4,10 @@ import { useAuthStore } from '@/store/authStore'
 // Layouts
 import AuthLayout from '@/layouts/AuthLayout'
 import DashboardLayout from '@/layouts/DashboardLayout'
+import LandingPage from '@/pages/LandingPage'
 
 // Auth Pages
 import LoginPage from '@/pages/auth/LoginPage'
-import RegisterPage from '@/pages/auth/RegisterPage'
 import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage'
 
 // Dashboard Pages
@@ -19,6 +19,7 @@ import UserProfilePage from '@/pages/profile/UserProfilePage'
 import AIAnalysisPage from '@/pages/ai/AIAnalysisPage'
 import AIChatPage from '@/pages/ai/AIChatPage'
 import IndividualPlanPage from '@/pages/ai/IndividualPlanPage'
+import NextLevelMonitorPage from '@/pages/ai/NextLevelMonitorPage'
 
 // Education Pages
 import SchedulePage from '@/pages/education/SchedulePage'
@@ -105,12 +106,20 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+function CatchAllRoute() {
+  const { isAuthenticated } = useAuthStore()
+
+  return <Navigate to={isAuthenticated ? '/dashboard' : '/'} replace />
+}
+
 export default function App() {
   return (
     <>
       <RotatingStarsBackground />
       <ClientActivityTracker />
       <Routes>
+        <Route path="/" element={<LandingPage />} />
+
         {/* Auth Routes */}
         <Route path="/auth" element={
           <PublicRoute>
@@ -119,17 +128,16 @@ export default function App() {
         }>
           <Route index element={<Navigate to="/auth/login" replace />} />
           <Route path="login" element={<LoginPage />} />
-          <Route path="register" element={<RegisterPage />} />
+          <Route path="register" element={<Navigate to="/auth/login" replace />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
         </Route>
 
         {/* Dashboard Routes */}
-        <Route path="/" element={
+        <Route element={
           <ProtectedRoute>
             <DashboardLayout />
           </ProtectedRoute>
         }>
-          <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="users/:id" element={<UserProfilePage />} />
@@ -193,6 +201,7 @@ export default function App() {
             <Route path="students" element={<TeacherStudentsPage />} />
             <Route path="students/:studentId" element={<StudentProfilePage />} />
             <Route path="subjects" element={<TeacherSubjectsPage />} />
+            <Route path="next-level" element={<NextLevelMonitorPage scope="teacher" />} />
           </Route>
 
           {/* Admin Routes */}
@@ -211,11 +220,12 @@ export default function App() {
             <Route path="users/:id/profile" element={<AdminUserProfilePage />} />
             <Route path="database" element={<AdminDatabasePage />} />
             <Route path="subjects" element={<AdminSubjectsPage />} />
+            <Route path="next-level" element={<NextLevelMonitorPage scope="admin" />} />
           </Route>
         </Route>
 
         {/* 404 */}
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<CatchAllRoute />} />
       </Routes>
     </>
   )

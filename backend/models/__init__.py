@@ -86,6 +86,13 @@ from models.specialization_tools import (
 
 from models.smart_learning import (
     SessionEvent,
+    BehaviorEvent,
+    RiskSnapshot,
+    BossBattleSession,
+    DebateSession,
+    PanicSession,
+    IndependentWorkAssignment,
+    IndependentWork,
     CognitiveSnapshot,
     CognitiveState,
     KnowledgeNode,
@@ -194,4 +201,13 @@ __all__ = [
     "DEFAULT_IT_TOOLS",
     "DEFAULT_MEDICAL_TOOLS",
     "DEFAULT_ECONOMICS_TOOLS",
+
+    # Next-level AI models
+    "BehaviorEvent",
+    "RiskSnapshot",
+    "BossBattleSession",
+    "DebateSession",
+    "PanicSession",
+    "IndependentWorkAssignment",
+    "IndependentWork",
 ]

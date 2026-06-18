@@ -12,6 +12,11 @@ import {
 
 const containerVariants = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } }
 const itemVariants = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0 } }
+const riskPercent = (value?: number) => {
+  const raw = Number(value || 0)
+  const normalized = raw <= 1 ? raw * 100 : raw
+  return Math.max(0, Math.min(100, Math.round(normalized)))
+}
 
 interface RiskAnalysis {
   overall_risk: number; risk_level: string; alerts: any[]; total_alerts: number; analyzed_at: string
@@ -103,7 +108,7 @@ export default function EarlyWarningPage() {
               <div className="relative flex flex-col sm:flex-row items-center gap-6 text-white">
                 <div className="w-28 h-28 flex-shrink-0 rounded-full border-4 border-white/30 flex items-center justify-center bg-white/20 dark:bg-white/10 backdrop-blur-sm">
                   <div className="text-center">
-                    <p className="text-3xl font-display font-bold">{Math.round(risk.overall_risk * 100)}%</p>
+                    <p className="text-3xl font-display font-bold">{riskPercent(risk.overall_risk)}%</p>
                     <p className="text-xs text-white/80">Риск</p>
                   </div>
                 </div>
@@ -151,7 +156,7 @@ export default function EarlyWarningPage() {
                           {alert.severity}
                         </span>
                         <span className="text-[10px] text-gray-400">
-                          Риск: {Math.round(alert.risk_score * 100)}%
+                          Риск: {riskPercent(alert.risk_score)}%
                         </span>
                       </div>
                       <p className="text-sm text-black dark:text-gray-400">{alert.description}</p>
